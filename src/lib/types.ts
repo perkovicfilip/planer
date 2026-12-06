@@ -308,4 +308,5 @@ export interface FloatingData {
   title: string
   categoryId?: string
   when?: string // otprilike kada, slobodan tekst
+  order?: number
 }

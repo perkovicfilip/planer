@@ -2,11 +2,23 @@ import { useState } from 'react'
 import { CalendarPlus, Plus, X } from 'lucide-react'
 import { store, useKind } from '../lib/store'
 import type { Category, EventData, FloatingData } from '../lib/types'
-import { Button, Card } from './kit'
+import { Button, Card, cx } from './kit'
 
 /** Događaji bez tačnog datuma — stoje na oku dok im ne odrediš dan. */
 export function Undated() {
-  const items = useKind<FloatingData>('floating')
+  const raw = useKind<FloatingData>('floating')
+  const items = [...raw].sort((a, b) => (a.data.order ?? 1e9) - (b.data.order ?? 1e9) || a.updated_at.localeCompare(b.updated_at))
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  const drop = (targetId: string) => {
+    if (!dragId || dragId === targetId) return
+    const ids = items.map((i) => i.id).filter((id) => id !== dragId)
+    ids.splice(ids.indexOf(targetId), 0, dragId)
+    ids.forEach((id, i) => {
+      const cur = items.find((x) => x.id === id)
+      if (cur && cur.data.order !== i) store.update<FloatingData>(id, (d) => ({ ...d, order: i }))
+    })
+  }
   const cats = useKind<Category>('category')
   const catMap = new Map(cats.map((c) => [c.id, c.data]))
   const sortedCats = [...cats].sort((a, b) => a.data.order - b.data.order)
@@ -20,7 +32,7 @@ export function Undated() {
     const c = catMap.get(catId)
     const t = title.trim() || c?.name
     if (!t) return
-    store.put<FloatingData>('floating', { title: t, categoryId: catId || undefined, when: when.trim() || undefined })
+    store.put<FloatingData>('floating', { title: t, categoryId: catId || undefined, when: when.trim() || undefined, order: items.length })
     setTitle('')
     setWhen('')
     setCatId('')
@@ -74,7 +86,35 @@ export function Undated() {
           {items.map((it) => {
             const c = it.data.categoryId ? catMap.get(it.data.categoryId) : undefined
             return (
-              <div key={it.id} className="rounded-lg border border-line px-2 py-1.5">
+              <div
+                key={it.id}
+                draggable
+                onDragStart={(e) => {
+                  setDragId(it.id)
+                  e.dataTransfer.effectAllowed = 'move'
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setOverId(it.id)
+                }}
+                onDragLeave={() => setOverId((o) => (o === it.id ? null : o))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  drop(it.id)
+                  setDragId(null)
+                  setOverId(null)
+                }}
+                onDragEnd={() => {
+                  setDragId(null)
+                  setOverId(null)
+                }}
+                title="Prevuci da promeniš redosled"
+                className={cx(
+                  'rounded-lg border px-2 py-1.5 cursor-grab active:cursor-grabbing',
+                  overId === it.id && dragId !== it.id ? 'border-accent border-t-4' : 'border-line',
+                  dragId === it.id && 'opacity-40',
+                )}
+              >
                 <div className="flex items-start gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style={{ background: c?.color ?? '#94a3b8' }} />
                   <div className="flex-1 min-w-0 text-sm leading-snug">
