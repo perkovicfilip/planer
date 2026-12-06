@@ -2,6 +2,7 @@
 // Novi tip podataka = novi `kind`, bez menjanja baze.
 
 export type Kind =
+  | 'floating'
   | 'category'
   | 'event'
   | 'subject'
@@ -300,4 +301,11 @@ export interface ActDayData {
   done: string[] // id-jevi urađenih aktivnosti
   workouts?: Record<string, string> // aktivnost -> trening samo za taj dan
   sets?: Record<string, LoggedSet[]> // aktivnost -> upisane serije
+}
+
+/** Događaj bez tačnog datuma (npr. „popravni Z1 — kraj semestra“). */
+export interface FloatingData {
+  title: string
+  categoryId?: string
+  when?: string // otprilike kada, slobodan tekst
 }

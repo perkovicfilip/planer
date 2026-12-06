@@ -10,6 +10,7 @@ const ftnMark = (d: string, w: number) => ftnMarkRaw(d, w)
 import { isResolved, occursOn } from '../lib/logic'
 import { Button, Card, Dot, IconButton, PageHeader, Segmented, cx } from '../ui/kit'
 import { EventEditor } from '../ui/EventEditor'
+import { Undated } from '../ui/Undated'
 
 type View = 'godina' | 'mesec'
 
@@ -424,6 +425,7 @@ export default function Kalendar({ param }: { param?: string }) {
               </>
             )}
           </Card>
+          <Undated />
         </aside>
       </div>
 
