@@ -187,7 +187,9 @@ export interface GoalData {
 export interface NoteData {
   text: string
   done: boolean
-  priority?: 1 | 2 | 3 | 4 // 1 hitno+bitno, 2 bitno, 3 hitno, 4 ni jedno
+  important?: boolean
+  urgent?: boolean
+  priority?: 1 | 2 | 3 | 4 // staro, zamenjeno sa important/urgent
 }
 
 export interface SettingsData {
