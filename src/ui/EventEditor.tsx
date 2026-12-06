@@ -135,7 +135,7 @@ export function EventEditor({
                         {e.data.end ? `–${e.data.end}` : ''}
                       </span>
                     )}
-                    <button title="Izmeni vreme i mesto" className="text-ink-faint hover:text-ink" onClick={() => setEditId(e.id)}>
+                    <button title="Izmeni naziv, vreme i mesto" className="text-ink-faint hover:text-ink" onClick={() => setEditId(e.id)}>
                       <Pencil size={15} />
                     </button>
                   </>
@@ -145,12 +145,23 @@ export function EventEditor({
                 </button>
               </div>
               {editId === e.id && (
+                <>
+                <input
+                  className="w-full mt-1.5 py-1 text-sm"
+                  placeholder="Naziv"
+                  value={e.data.title}
+                  onChange={(ev) => store.update<EventData>(e.id, (d) => ({ ...d, title: ev.target.value }))}
+                  onBlur={() => {
+                    if (!e.data.title.trim()) store.update<EventData>(e.id, (d) => ({ ...d, title: c?.name ?? 'Događaj' }))
+                  }}
+                />
                 <input
                   className="w-full mt-1.5 py-1 text-sm"
                   placeholder="Mesto (opciono)"
                   value={e.data.place ?? ''}
                   onChange={(ev) => store.update<EventData>(e.id, (d) => ({ ...d, place: ev.target.value || undefined }))}
                 />
+                </>
               )}
               </div>
             )
