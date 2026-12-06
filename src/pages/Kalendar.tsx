@@ -4,11 +4,9 @@ import { store, useKind } from '../lib/store'
 import { distinctColor } from '../lib/colors'
 import type { Category, EventData, Item } from '../lib/types'
 import { DAYS_MIN, DAYS_SHORT, MONTHS, addDays, iso, monthGrid, parse, today, weekday } from '../lib/dates'
-import { FTN_LEGEND, MILESTONES, ROKOVI, ftnMark as ftnMarkRaw, periodsOn, rokOn } from '../data/ftn'
+import { FTN_LEGEND, MILESTONES, ftnMark as ftnMarkRaw, periodsOn, rokOn } from '../data/ftn'
 
-// skriveni ispitni rokovi (postavlja Kalendar pri svakom crtanju)
-let HIDDEN_ROKS: string[] = []
-const ftnMark = (d: string, w: number) => ftnMarkRaw(d, w, HIDDEN_ROKS)
+const ftnMark = (d: string, w: number) => ftnMarkRaw(d, w)
 import { isResolved, occursOn } from '../lib/logic'
 import { Button, Card, Dot, IconButton, PageHeader, Segmented, cx } from '../ui/kit'
 import { EventEditor } from '../ui/EventEditor'
@@ -21,7 +19,7 @@ interface DayMark {
   events: Item<EventData>[]
 }
 
-function useMarks(from: string, to: string, hidden: string[], hiddenRoks: string[]) {
+function useMarks(from: string, to: string, hidden: string[]) {
   const events = useKind<EventData>('event')
   const cats = useKind<Category>('category')
   return useMemo(() => {
@@ -31,7 +29,6 @@ function useMarks(from: string, to: string, hidden: string[], hiddenRoks: string
     for (const e of events) {
       if (e.data.categoryId && hidden.includes(e.data.categoryId)) continue
       if (isResolved(e.data, now)) continue
-      if (e.id.startsWith('ev-ispit-') && hiddenRoks.includes(rokOn(e.data.date) ?? '')) continue
       const color = (e.data.categoryId && catColor.get(e.data.categoryId)) || '#64748b'
       const multi = !!e.data.endDate && e.data.endDate !== e.data.date
       let d = e.data.date > from ? e.data.date : from
@@ -53,7 +50,7 @@ function useMarks(from: string, to: string, hidden: string[], hiddenRoks: string
     for (const m of marks.values())
       m.events.sort((a, b) => (a.data.start || '99').localeCompare(b.data.start || '99'))
     return marks
-  }, [events, cats, from, to, hidden, hiddenRoks])
+  }, [events, cats, from, to, hidden])
 }
 
 function circleBg(colors: string[]) {
@@ -125,7 +122,7 @@ function DayTip() {
   const rows: { color: string; square?: boolean; title: string; sub?: string; time?: string }[] = []
   if (tip.ftn) {
     const f = ftnMark(tip.date, weekday(tip.date))
-    for (const p of periodsOn(tip.date)) if (f && !(p.kind === 'rok' && (!rokOn(tip.date) || HIDDEN_ROKS.includes(rokOn(tip.date) ?? '')))) rows.push({ color: f.color, square: true, title: p.name })
+    for (const p of periodsOn(tip.date)) if (f && !(p.kind === 'rok' && !rokOn(tip.date))) rows.push({ color: f.color, square: true, title: p.name })
     const ms = MILESTONES.find((m) => m.date === tip.date)
     if (ms) rows.push({ color: '#94a3b8', square: true, title: ms.name })
   }
@@ -297,24 +294,7 @@ export default function Kalendar({ param }: { param?: string }) {
   const from = iso(new Date(months[0].y, months[0].m, 1))
   const last = months[months.length - 1]
   const to = iso(new Date(last.y, last.m + 1, 0))
-  const [hiddenRoks, setHiddenRoksState] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('planer:skriveni-rokovi') || '[]')
-    } catch {
-      return []
-    }
-  })
-  const toggleRok = (id: string) => {
-    const v = hiddenRoks.includes(id) ? hiddenRoks.filter((x) => x !== id) : [...hiddenRoks, id]
-    setHiddenRoksState(v)
-    try {
-      localStorage.setItem('planer:skriveni-rokovi', JSON.stringify(v))
-    } catch {
-      /* nije bitno */
-    }
-  }
-  HIDDEN_ROKS = hiddenRoks
-  const marks = useMarks(from, to, hidden, hiddenRoks)
+  const marks = useMarks(from, to, hidden)
 
   const shift = (dir: number) => {
     const step = view === 'godina' ? 6 : 1
@@ -430,23 +410,11 @@ export default function Kalendar({ param }: { param?: string }) {
                 <Plus size={15} />
               </Button>
             </div>
-            <div className="text-sm font-semibold mt-4 mb-2">Ispitni rokovi</div>
-            <div className="space-y-0.5">
-              {ROKOVI.map((r) => (
-                <LegendRow
-                  key={r.id}
-                  off={hiddenRoks.includes(r.id)}
-                  onClick={() => toggleRok(r.id)}
-                  label={r.name}
-                  color={FTN_LEGEND.find((l) => l.key === r.parent)?.color}
-                />
-              ))}
-            </div>
-            {ftn && visibleFtn.filter((l) => !l.key.startsWith('rok-')).length > 0 && (
+            {ftn && visibleFtn.length > 0 && (
               <>
                 <div className="text-sm font-semibold mt-4 mb-2">FTN kalendar</div>
                 <div className="space-y-1.5 text-xs text-ink-soft">
-                  {visibleFtn.filter((l) => !l.key.startsWith('rok-')).map((l) => (
+                  {visibleFtn.map((l) => (
                     <div key={l.key} className="flex items-start gap-2">
                       <span className="w-4 h-4 rounded shrink-0 border border-black/10" style={{ background: l.color }} />
                       <span>{l.label}</span>
