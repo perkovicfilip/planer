@@ -187,6 +187,7 @@ export interface GoalData {
 export interface NoteData {
   text: string
   done: boolean
+  priority?: 1 | 2 | 3 | 4 // 1 hitno+bitno, 2 bitno, 3 hitno, 4 ni jedno
 }
 
 export interface SettingsData {
