@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Send, Trash2 } from 'lucide-react'
 import { store, useKind } from '../lib/store'
 import type { NoteData } from '../lib/types'
-import { fmtShort, iso } from '../lib/dates'
 import { Button, Card, CheckCircle, Empty, IconButton, PageHeader, SectionTitle, cx } from '../ui/kit'
 
 const isImportant = (n: NoteData) => n.important ?? (n.priority === 1 || n.priority === 2)
@@ -52,7 +51,7 @@ export default function Beleske() {
         ) : (
           <ul className="divide-y divide-line">
             {open.map((n) => (
-              <NoteRow key={n.id} id={n.id} data={n.data} at={n.updated_at} />
+              <NoteRow key={n.id} id={n.id} data={n.data} />
             ))}
           </ul>
         )}
@@ -63,7 +62,7 @@ export default function Beleske() {
           <Card className="px-4 py-1">
             <ul className="divide-y divide-line">
               {done.slice(0, 30).map((n) => (
-                <NoteRow key={n.id} id={n.id} data={n.data} at={n.updated_at} />
+                <NoteRow key={n.id} id={n.id} data={n.data} />
               ))}
             </ul>
           </Card>
@@ -85,18 +84,17 @@ function Toggle({ on, label, color, onClick }: { on: boolean; label: string; col
   )
 }
 
-function NoteRow({ id, data, at }: { id: string; data: NoteData; at: string }) {
+function NoteRow({ id, data }: { id: string; data: NoteData }) {
   const b = isImportant(data)
   const h = isUrgent(data)
   return (
-    <li className="flex items-start gap-3 py-3">
+    <li className="flex items-center gap-3 py-1.5">
       <CheckCircle done={data.done} color="#64748b" size={22} onClick={() => store.update<NoteData>(id, (d) => ({ ...d, done: !d.done }))} />
       <div className={cx('flex-1 min-w-0', data.done && 'opacity-50 line-through')}>
         <div className="text-sm whitespace-pre-wrap break-words">{data.text}</div>
-        <div className="text-xs text-ink-faint mt-0.5">{fmtShort(iso(new Date(at)))}</div>
       </div>
       {!data.done && (
-        <div className="flex gap-1.5 shrink-0 self-center">
+        <div className="flex gap-1.5 shrink-0">
           <Toggle on={b} label="Bitno" color="#2563eb" onClick={() => store.update<NoteData>(id, (d) => ({ ...d, important: !b, urgent: h, priority: undefined }))} />
           <Toggle on={h} label="Hitno" color="#e11d48" onClick={() => store.update<NoteData>(id, (d) => ({ ...d, urgent: !h, important: b, priority: undefined }))} />
         </div>
