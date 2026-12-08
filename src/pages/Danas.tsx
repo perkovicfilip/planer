@@ -146,7 +146,10 @@ export default function Danas() {
                       {c && c.name !== e.data.title && <span className="opacity-70"> {c.name}</span>}
                     </div>
                     <div className="flex justify-between text-xs mt-0.5">
-                      <span className="opacity-70">do {fmtShort(e.data.date)}</span>
+                      <span className="opacity-70">
+                        do {fmtShort(e.data.date)}
+                        {e.data.start ? ` u ${e.data.start}` : ''}
+                      </span>
                       <span className={cx('tabular', left <= 3 ? 'text-rose-600 font-semibold' : left <= 7 ? 'text-amber-600' : 'opacity-70')}>
                         {left < 0 ? `kasni ${-left} d` : left === 0 ? 'danas' : `još ${left} d`}
                       </span>

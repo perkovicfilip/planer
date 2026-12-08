@@ -60,7 +60,7 @@ export function EventEditor({
       place: place.trim() || undefined,
       categoryId: catId,
       date: day,
-      start: !isDeadline && from ? from : undefined,
+      start: from || undefined, // kod roka: do kog sata
       end: !isDeadline && from && to ? to : undefined,
       deadline: isDeadline || undefined,
       repeat: 'none',
@@ -131,6 +131,7 @@ export function EventEditor({
                   <>
                     {e.data.start && (
                       <span className="text-sm text-ink-soft tabular">
+                        {e.data.deadline ? 'do ' : ''}
                         {e.data.start}
                         {e.data.end ? `–${e.data.end}` : ''}
                       </span>
@@ -210,7 +211,13 @@ export function EventEditor({
             onChange={(e) => setPlace(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && add()}
           />
-          {!isDeadline && (
+          {isDeadline ? (
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-ink-soft">Do</span>
+            <input type="time" className="w-[8rem]" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <span className="text-xs text-ink-faint">sati (nije obavezno)</span>
+          </div>
+          ) : (
           <div className="flex items-center gap-2">
             <span className="text-sm text-ink-soft w-6">Od</span>
             <input type="time" className="w-[8rem]" value={from} onChange={(e) => setFrom(e.target.value)} />
