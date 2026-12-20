@@ -3,7 +3,7 @@ import { useKind, useVersion } from '../lib/store'
 import type { Category, EventData, GoalData } from '../lib/types'
 import { addDays, fmtLong, fmtShort, inDays, today, daysBetween } from '../lib/dates'
 import { isResolved, occursOn, openDeadlines, toggleEventDone, useSettings } from '../lib/logic'
-import { avgProgress, goalProgress, progressColor } from '../lib/goals'
+import { fmt, goalLabel, goalProgress, isYesNo, progressColor } from '../lib/goals'
 import { PERIODS } from '../data/ftn'
 import { go } from '../lib/router'
 import { Card, Dot, cx } from '../ui/kit'
@@ -76,24 +76,41 @@ export default function Danas() {
         <button onClick={() => go('ciljevi')} className="flex gap-4 mb-3 text-left w-full" title="Ciljevi">
           {goals.map((g) => {
             const p = goalProgress(g.data)
-            const a = avgProgress(g.data)
+            const { title, deadline } = goalLabel(g.data)
+            const yn = isYesNo(g.data)
+            const left = deadline ? daysBetween(date, deadline) : null
+            const col = progressColor(p.pct)
             return (
-              <div key={g.id} className="flex-1 min-w-0 rounded-xl border border-line bg-paper-raised px-3 py-2">
-                <div className="flex justify-between text-sm font-medium">
-                  <span className="truncate">{g.data.title}</span>
-                  <span className="tabular shrink-0 ml-2 text-ink-soft">{Math.round(p.pct)}%</span>
+              <div key={g.id} className="flex-1 min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-semibold leading-tight truncate">{title}</span>
+                  <span className="text-lg font-bold tabular leading-none" style={{ color: col }}>
+                    {Math.round(p.pct)}%
+                  </span>
                 </div>
-                <div className="h-2 rounded-full bg-paper-sunk overflow-hidden mt-1.5">
-                  <div className="h-full rounded-full" style={{ width: `${p.pct}%`, background: progressColor(p.pct) }} />
+                <div className="mt-1 tabular truncate">
+                  {yn ? (
+                    <span className="text-sm text-ink-soft">{p.pct >= 100 ? '✓ Ispunjeno' : 'Još nije'}</span>
+                  ) : p.current === null ? (
+                    <span className="text-sm text-ink-soft">{p.text}</span>
+                  ) : (
+                    <>
+                      <span className="text-base font-semibold">{fmt(p.current)}</span>
+                      <span className="text-sm text-ink-faint">
+                        {' '}
+                        / {fmt(g.data.target)} {p.unit}
+                      </span>
+                    </>
+                  )}
                 </div>
-                <div className="text-xs text-ink-faint tabular truncate mt-1">{p.text}</div>
-                {a && (
-                  <>
-                    <div className="h-2 rounded-full bg-paper-sunk overflow-hidden mt-1.5">
-                      <div className="h-full rounded-full" style={{ width: `${a.pct}%`, background: progressColor(a.pct) }} />
-                    </div>
-                    <div className="text-xs text-ink-faint tabular truncate mt-1">{a.text}</div>
-                  </>
+                <div className="h-2.5 rounded-full bg-paper-sunk overflow-hidden mt-2">
+                  <div className="h-full rounded-full" style={{ width: `${Math.max(p.pct, 2)}%`, background: col }} />
+                </div>
+                {deadline && (
+                  <div className="text-xs text-ink-faint tabular mt-1.5 truncate">
+                    do {deadline.slice(8, 10)}.{deadline.slice(5, 7)}.{deadline.slice(0, 4)}. ·{' '}
+                    {left !== null && left >= 0 ? `još ${left} dana` : 'rok prošao'}
+                  </div>
                 )}
               </div>
             )

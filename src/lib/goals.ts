@@ -31,7 +31,7 @@ export function espbStats() {
   }
 }
 
-export function goalProgress(g: GoalData): { current: number | null; pct: number; text: string } {
+export function goalProgress(g: GoalData): { current: number | null; pct: number; text: string; unit: string } {
   let current: number | null = null
   let start = g.start ?? 0
   if (g.type === 'kg') {
@@ -51,19 +51,25 @@ export function goalProgress(g: GoalData): { current: number | null; pct: number
     current = g.current ?? 0
   }
   const unit = g.unit ?? (g.type === 'kg' ? 'kg' : g.type === 'espb' ? 'ESPB' : g.type === 'novac' ? 'din' : '')
-  if (current === null) return { current, pct: 0, text: `cilj ${fmt(g.target)} ${unit}` }
+  if (current === null) return { current, pct: 0, text: `cilj ${fmt(g.target)} ${unit}`, unit }
   const span = g.target - start
   const pct = span === 0 ? 100 : Math.max(0, Math.min(100, ((current - start) / span) * 100))
-  return { current, pct, text: `${fmt(current)} / ${fmt(g.target)} ${unit}`.trim() }
+  return { current, pct, text: `${fmt(current)} / ${fmt(g.target)} ${unit}`.trim(), unit }
 }
 
-/** Prosek kao deo cilja za faks (skala od 6 do ciljnog proseka). */
-export function avgProgress(g: GoalData): { pct: number; text: string } | null {
-  if (g.type !== 'espb' || !g.avgTarget) return null
-  const avg = espbStats().average
-  if (avg === null) return { pct: 0, text: `prosek cilj ${g.avgTarget.toFixed(2)}+` }
-  const pct = Math.max(0, Math.min(100, ((avg - 6) / (g.avgTarget - 6)) * 100))
-  return { pct, text: `prosek ${avg.toFixed(2)} / ${g.avgTarget.toFixed(2)}+` }
+/** Naziv bez „do 31.12.2027.“ na kraju; taj datum postaje rok (ako je upisan u naziv). */
+export function goalLabel(g: GoalData): { title: string; deadline?: string } {
+  const m = g.title.match(/\s+do\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\.?\s*$/i)
+  if (m && m.index !== undefined) {
+    const p = (x: string) => x.padStart(2, '0')
+    return { title: g.title.slice(0, m.index).trim(), deadline: `${m[3]}-${p(m[2])}-${p(m[1])}` }
+  }
+  return { title: g.title, deadline: g.deadline }
+}
+
+/** Da/ne cilj (npr. „Devojka“: 0 ili 1). */
+export function isYesNo(g: GoalData) {
+  return g.type === 'custom' && g.target === 1 && !g.unit
 }
 
 export function fmt(n: number) {
