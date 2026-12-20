@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Plus, Pencil } from 'lucide-react'
 import { store, useKind, useVersion } from '../lib/store'
 import type { GoalData, GoalType } from '../lib/types'
-import { goalProgress, progressColor, fmt, espbInApp, latestWeight, espbStats } from '../lib/goals'
+import { goalLabel, goalProgress, progressColor, fmt, espbInApp, latestWeight, espbStats } from '../lib/goals'
 import { balance, hasTransactions } from '../lib/finance'
 import { getSettings } from '../lib/logic'
 import { DEFAULT_SETTINGS, type SettingsData, type WeightData } from '../lib/types'
 import { addDays, fmtShort, today, daysBetween } from '../lib/dates'
+import { GoalCounter } from '../ui/GoalCounter'
 import { Button, Card, Empty, Field, IconButton, Modal, PageHeader, Progress } from '../ui/kit'
 
 const TYPES: { v: GoalType; label: string; hint: string }[] = [
@@ -44,7 +45,10 @@ export default function Ciljevi() {
                   <div className="font-medium">{g.data.title}</div>
                   <div className="text-xs text-ink-faint">
                     {TYPES.find((t) => t.v === g.data.type)?.label}
-                    {g.data.deadline && ` · do ${fmtShort(g.data.deadline)} (${Math.max(0, daysBetween(today(), g.data.deadline))} dana)`}
+                    {(() => {
+                      const dl = goalLabel(g.data).deadline
+                      return dl ? ` · do ${fmtShort(dl)} (${Math.max(0, daysBetween(today(), dl))} dana)` : ''
+                    })()}
                   </div>
                 </div>
                 <IconButton title="Izmeni" onClick={() => setEdit(g.id)}>
@@ -56,6 +60,7 @@ export default function Ciljevi() {
                 <Progress value={p.pct} max={100} color={progressColor(p.pct)} height={10} />
               </div>
               <div className="text-xs text-ink-faint mt-1.5">{Math.round(p.pct)}% puta</div>
+              <GoalCounter id={g.id} data={g.data} />
               {manual && (
                 <div className="flex gap-2 mt-3">
                   <input
@@ -200,6 +205,22 @@ function GoalEditor({ id, onClose, count }: { id: string | 'new' | null; onClose
       )}
       <Field label="Rok">
         <input type="date" className="w-full" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || undefined)} />
+      </Field>
+      <Field label="Brojač dana (opciono)">
+        <label className="flex items-center gap-2 text-sm mb-1.5">
+          <input
+            type="checkbox"
+            checked={!!d.counter}
+            onChange={(e) => set('counter', e.target.checked ? { label: 'Fokus', start: today(), best: 0 } : undefined)}
+          />
+          Broji dane u nizu (sa Reset dugmetom i rekordom)
+        </label>
+        {d.counter && (
+          <div className="grid grid-cols-2 gap-2">
+            <input className="w-full" placeholder="Naziv (npr. Fokus)" value={d.counter.label} onChange={(e) => set('counter', { ...d.counter!, label: e.target.value })} />
+            <input type="date" className="w-full" value={d.counter.start} onChange={(e) => set('counter', { ...d.counter!, start: e.target.value || today() })} title="Od kada se broji" />
+          </div>
+        )}
       </Field>
       {d.target > 0 && <div className="text-xs text-ink-faint">Cilj: {fmt(d.target)}</div>}
     </Modal>

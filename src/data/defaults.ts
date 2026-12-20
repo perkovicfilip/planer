@@ -35,3 +35,15 @@ export function ensureDefaults() {
   }
   store.put('meta', { setupDone: true }, 'setup-done')
 }
+
+/** Jednokratno: da/ne ciljevi dobijaju brojač dana „Fokus“ od 1. januara 2027. */
+export function ensureGoalCounters() {
+  if (store.status !== 'sinhronizovano' && store.status !== 'lokalno') return
+  if (store.get('brojac-1')) return
+  type G = { type: string; target: number; unit?: string; counter?: unknown }
+  for (const g of store.list<G>('goal')) {
+    if (g.data.type === 'custom' && g.data.target === 1 && !g.data.unit && !g.data.counter)
+      store.update<G>(g.id, (d) => ({ ...d, counter: { label: 'Fokus', start: '2027-01-01', best: 0 } }))
+  }
+  store.put('meta', { done: true }, 'brojac-1')
+}

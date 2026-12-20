@@ -8,6 +8,7 @@ import { PERIODS } from '../data/ftn'
 import { go } from '../lib/router'
 import { Card, Dot, cx } from '../ui/kit'
 import { ObligationList, ObligationStrip } from '../ui/ObligationList'
+import { GoalCounter } from '../ui/GoalCounter'
 
 function greeting() {
   const h = new Date().getHours()
@@ -73,7 +74,7 @@ export default function Danas() {
       </header>
 
       {goals.length > 0 ? (
-        <button onClick={() => go('ciljevi')} className="flex gap-4 mb-3 text-left w-full" title="Ciljevi">
+        <div className="flex gap-4 mb-3 text-left w-full">
           {goals.map((g) => {
             const p = goalProgress(g.data)
             const { title, deadline } = goalLabel(g.data)
@@ -81,7 +82,7 @@ export default function Danas() {
             const left = deadline ? daysBetween(date, deadline) : null
             const col = progressColor(p.pct)
             return (
-              <div key={g.id} className="flex-1 min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3">
+              <div key={g.id} role="button" title="Ciljevi" onClick={() => go('ciljevi')} className="flex-1 min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3 cursor-pointer hover:border-ink-faint">
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold leading-tight truncate">{title}</span>
                   <span className="text-lg font-bold tabular leading-none" style={{ color: col }}>
@@ -112,10 +113,11 @@ export default function Danas() {
                     {left !== null && left >= 0 ? `još ${left} dana` : 'rok prošao'}
                   </div>
                 )}
+                <GoalCounter id={g.id} data={g.data} compact />
               </div>
             )
           })}
-        </button>
+        </div>
       ) : (
         <a href="#/ciljevi" className="text-xs text-accent mb-3 inline-block">
           + Postavi ciljeve

@@ -179,7 +179,8 @@ export interface GoalData {
   start?: number
   current?: number // za ručne ciljeve
   unit?: string
-  avgTarget?: number // za ESPB cilj: ciljni prosek
+  avgTarget?: number // staro
+  counter?: { label: string; start: string; best: number } // brojač dana uz cilj
   deadline?: string
   order: number
   color?: string

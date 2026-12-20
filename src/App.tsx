@@ -20,7 +20,7 @@ import {
 import { supabase, LOCAL_MODE, DEMO } from './lib/supabase'
 import { store, useSyncStatus } from './lib/store'
 import { useRoute, go, type Route } from './lib/router'
-import { ensureDefaults } from './data/defaults'
+import { ensureDefaults, ensureGoalCounters } from './data/defaults'
 import { useSettings } from './lib/logic'
 import { cx } from './ui/kit'
 import Auth from './pages/Auth'
@@ -56,6 +56,7 @@ export default function App() {
           if (loader) ((await loader()) as { loadDemo: () => void }).loadDemo()
         }
         ensureDefaults()
+        ensureGoalCounters()
         setReady(true)
       })
       return
@@ -71,6 +72,7 @@ export default function App() {
     setReady(false)
     store.start(userId).then(() => {
       ensureDefaults()
+      ensureGoalCounters()
       setReady(true)
     })
     return () => store.stop()

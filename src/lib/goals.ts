@@ -1,4 +1,5 @@
 import { store } from './store'
+import { daysBetween, today } from './dates'
 import { getSettings } from './logic'
 import { balance, hasTransactions } from './finance'
 import type { GoalData, SubjectData, WeightData } from './types'
@@ -64,7 +65,37 @@ export function goalLabel(g: GoalData): { title: string; deadline?: string } {
     const p = (x: string) => x.padStart(2, '0')
     return { title: g.title.slice(0, m.index).trim(), deadline: `${m[3]}-${p(m[2])}-${p(m[1])}` }
   }
+  // „… JUL“ na kraju naziva → kraj tog meseca
+  const words = ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar']
+  const last = g.title.trim().toLowerCase().replace(/\.$/, '').split(/\s+/).pop() ?? ''
+  const mi = words.findIndex((w) => last === w || last === w.slice(0, 3) || last === w + 'a' || (w.endsWith('ar') && last === w.slice(0, -2) + 'ra'))
+  if (mi >= 0) {
+    const t = today()
+    let y = g.deadline ? Number(g.deadline.slice(0, 4)) : Number(t.slice(0, 4))
+    const end = (yy: number) => `${yy}-${String(mi + 1).padStart(2, '0')}-${String(new Date(yy, mi + 1, 0).getDate()).padStart(2, '0')}`
+    if (!g.deadline && end(y) < t) y += 1
+    return { title: g.title, deadline: end(y) }
+  }
   return { title: g.title, deadline: g.deadline }
+}
+
+/** Brojač dana uz cilj: koliko dana traje trenutni niz i rekord. */
+export function counterState(g: GoalData): { label: string; days: number; best: number; started: boolean } | null {
+  const c = g.counter
+  if (!c) return null
+  const t = today()
+  const started = t >= c.start
+  const days = started ? daysBetween(c.start, t) : 0
+  return { label: c.label, days, best: Math.max(c.best, days), started }
+}
+
+export function resetCounter(id: string) {
+  store.update<GoalData>(id, (d) => {
+    if (!d.counter) return d
+    const t = today()
+    const days = t >= d.counter.start ? daysBetween(d.counter.start, t) : 0
+    return { ...d, counter: { ...d.counter, best: Math.max(d.counter.best, days), start: t } }
+  })
 }
 
 /** Da/ne cilj (npr. „Devojka“: 0 ili 1). */
