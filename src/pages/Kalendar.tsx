@@ -11,6 +11,7 @@ import { isResolved, occursOn } from '../lib/logic'
 import { Button, Card, Dot, IconButton, PageHeader, Segmented, cx } from '../ui/kit'
 import { EventEditor } from '../ui/EventEditor'
 import { Undated } from '../ui/Undated'
+import { QuickAdd } from '../ui/QuickAdd'
 
 type View = 'godina' | 'mesec'
 
@@ -389,6 +390,7 @@ export default function Kalendar({ param }: { param?: string }) {
 
         {/* Legenda */}
         <aside className="lg:w-56 shrink-0 mt-4 lg:mt-0 lg:overflow-y-auto">
+          <QuickAdd />
           <Card className="p-3">
             <div className="text-sm font-semibold mb-2">Događaji</div>
             {sortedCats.length > 0 && (

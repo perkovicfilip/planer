@@ -14,7 +14,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { name: 'Posao', color: '#78716c', group: 'posao', order: 1 },
   { name: 'Učenje', color: '#6366f1', group: 'fakultet', order: 2 },
   { name: 'Sport', color: '#10b981', group: 'sport', order: 3 },
-  { name: 'Lično', color: '#ec4899', group: 'licno', order: 4 },
+  { name: 'Lično', color: '#9ca3af', group: 'licno', order: 4 },
   { name: 'Rođendan', color: '#f97316', group: 'licno', order: 5 },
 ]
 
@@ -46,4 +46,14 @@ export function ensureGoalCounters() {
       store.update<G>(g.id, (d) => ({ ...d, counter: { label: 'Fokus', start: '2027-01-01', best: 0 } }))
   }
   store.put('meta', { done: true }, 'brojac-1')
+}
+
+/** Jednokratno: događaj „Lično“ u neutralnoj sivoj boji (napravi ga ako ne postoji). */
+export function ensureLicno() {
+  if (store.status !== 'sinhronizovano' && store.status !== 'lokalno') return
+  if (store.get('licno-1')) return
+  const c = store.list<Category>('category').find((x) => ['lično', 'licno'].includes(x.data.name.trim().toLowerCase()))
+  if (c) store.update<Category>(c.id, (d) => ({ ...d, name: 'Lično', color: '#9ca3af' }))
+  else store.put<Category>('category', { name: 'Lično', color: '#9ca3af', group: 'licno', order: 0 })
+  store.put('meta', { done: true }, 'licno-1')
 }
