@@ -23,10 +23,16 @@ interface DayMark {
 function useMarks(from: string, to: string, hidden: string[]) {
   const events = useKind<EventData>('event')
   const cats = useKind<Category>('category')
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setTick((x) => x + 1), 60_000)
+    return () => clearInterval(t)
+  }, [])
   return useMemo(() => {
     const catColor = new Map(cats.map((c) => [c.id, c.data.color]))
     const marks = new Map<string, DayMark>()
     const now = today()
+    void tick
     for (const e of events) {
       if (e.data.categoryId && hidden.includes(e.data.categoryId)) continue
       if (isResolved(e.data, now)) continue
@@ -51,7 +57,7 @@ function useMarks(from: string, to: string, hidden: string[]) {
     for (const m of marks.values())
       m.events.sort((a, b) => (a.data.start || '99').localeCompare(b.data.start || '99'))
     return marks
-  }, [events, cats, from, to, hidden])
+  }, [events, cats, from, to, hidden, tick])
 }
 
 function circleBg(colors: string[]) {

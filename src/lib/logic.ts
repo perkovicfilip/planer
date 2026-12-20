@@ -57,7 +57,15 @@ export function isResolved(e: EventData, todayIso: string) {
   if (e.repeat !== 'none') return false
   if ((e.doneDates ?? []).length > 0) return true
   if (e.deadline) return false // rok stoji dok se ne štiklira
-  return (e.endDate || e.date) < todayIso
+  const last = e.endDate || e.date
+  if (last < todayIso) return true
+  // termin sa tačnim vremenom nestaje pola sata posle (kraja ili početka)
+  if (last === todayIso && e.start) {
+    const [h, m] = (e.end || e.start).split(':').map(Number)
+    const d = new Date()
+    return d.getHours() * 60 + d.getMinutes() >= h * 60 + m + 30
+  }
+  return false
 }
 
 /** Rokovi koji još nisu urađeni. */
