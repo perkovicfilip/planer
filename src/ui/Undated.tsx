@@ -47,7 +47,7 @@ export function Undated({ wide = false }: { wide?: boolean }) {
   }
 
   return (
-    <Card className={wide ? 'p-3 mt-4' : 'p-3 mt-3'}>
+    <Card className={wide ? 'p-3 mt-2' : 'p-3 mt-3'}>
       <div className="flex items-center justify-between mb-2">
         <span className="text-sm font-semibold">Bez tačnog datuma</span>
         <button onClick={() => setOpen(!open)} className="text-ink-faint hover:text-ink" title="Dodaj">

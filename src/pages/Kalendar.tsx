@@ -77,7 +77,7 @@ function MiniDay({ date, mark, onClick, ftn }: { date: string; mark?: DayMark; o
     <button
       onClick={onClick}
       {...hoverProps(date, mark, ftn)}
-      className="relative h-9 grid place-items-center hover:bg-paper-sunk/60 rounded-md"
+      className="relative h-[34px] grid place-items-center hover:bg-paper-sunk/60 rounded-md"
       style={f ? { background: f.color } : undefined}
     >
       <span
@@ -375,7 +375,7 @@ export default function Kalendar({ param }: { param?: string }) {
         }
       />
 
-      <div className="lg:flex gap-4 md:flex-1 md:min-h-0">
+      <div className="lg:flex gap-4 md:min-h-0 md:shrink">
         <div className="flex-1 min-w-0 md:overflow-y-auto">
           {view === 'godina' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3 max-w-5xl">
