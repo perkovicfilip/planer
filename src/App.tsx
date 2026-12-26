@@ -33,6 +33,7 @@ import Navike from './pages/Navike'
 import Predmeti from './pages/Predmeti'
 import Raspored from './pages/Raspored'
 import Ciljevi from './pages/Ciljevi'
+import CiljeviNavike from './pages/CiljeviNavike'
 import Beleske from './pages/Beleske'
 import Podesavanja from './pages/Podesavanja'
 import Vise from './pages/Vise'
@@ -165,6 +166,7 @@ function Shell() {
       case 'predmeti': return <Predmeti />
       case 'raspored': return <Raspored />
       case 'ciljevi': return <Ciljevi />
+      case 'pregled': return <CiljeviNavike />
       case 'beleske': return <Beleske />
       case 'podesavanja': return <Podesavanja />
       case 'vise': return <Vise />

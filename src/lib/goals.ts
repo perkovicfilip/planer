@@ -127,8 +127,8 @@ export function bulkStartWeight(): WeightData | undefined {
 
 /** Boja trake cilja: crvena na 0%, postepeno ka zelenoj na 100%. */
 export function progressColor(pct: number): string {
-  // neutralno dok cilj nije ispunjen, zeleno tek na 100%
-  return pct >= 100 ? '#16a34a' : '#94a3b8'
+  const p = Math.max(0, Math.min(100, pct)) / 100
+  return `hsl(${Math.round(120 * p)} 70% 45%)`
 }
 
 /** Sledeći međucilj (prvi čiji datum nije prošao, ili koji još nije dostignut). */

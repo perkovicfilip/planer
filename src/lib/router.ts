@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 export type Route =
   | 'danas'
+  | 'pregled'
   | 'kalendar'
   | 'dan'
   | 'ishrana'

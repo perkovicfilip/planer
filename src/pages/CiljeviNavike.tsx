@@ -1,0 +1,163 @@
+import { useKind, useVersion } from '../lib/store'
+import type { GoalData } from '../lib/types'
+import { daysBetween, today } from '../lib/dates'
+import { habitDone, toggleHabit, useSettings } from '../lib/logic'
+import { fmt, goalLabel, goalProgress, isYesNo, nextMilestone, progressColor } from '../lib/goals'
+import { TARGET_PCT, TRACK_START, caloriesOk, eatenToday, habitStats, habitsDue } from '../lib/habits'
+import { go } from '../lib/router'
+import { Card, PageHeader, cx } from '../ui/kit'
+import { GoalCounter } from '../ui/GoalCounter'
+
+export default function CiljeviNavike() {
+  useVersion()
+  const date = today()
+  const goals = useKind<GoalData>('goal').sort((a, b) => a.data.order - b.data.order)
+  return (
+    <div>
+      <PageHeader
+        title="Ciljevi i navike"
+        right={
+          <div className="flex gap-3 text-sm">
+            <a href="#/ciljevi" className="text-accent">Uredi ciljeve</a>
+            <a href="#/navike" className="text-accent">Uredi navike</a>
+          </div>
+        }
+      />
+      {goals.length > 0 ? (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4 text-left w-full">
+          {goals.map((g) => {
+            const p = goalProgress(g.data)
+            const { title, deadline } = goalLabel(g.data)
+            const yn = isYesNo(g.data)
+            const left = deadline ? daysBetween(date, deadline) : null
+            const col = progressColor(p.pct)
+            const ms = g.data.type === 'kg' || g.data.unit === 'kg' ? nextMilestone(g.data, p.current) : null
+            return (
+              <div key={g.id} role="button" title="Ciljevi" onClick={() => go('ciljevi')} className="min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3 cursor-pointer hover:border-ink-faint">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-semibold leading-tight truncate">{title}</span>
+                  <span className="text-lg font-bold tabular leading-none" style={{ color: col }}>
+                    {Math.round(p.pct)}%
+                  </span>
+                </div>
+                <div className="mt-1 tabular truncate">
+                  {yn ? (
+                    <span className="text-sm text-ink-soft">{p.pct >= 100 ? '✓ Ispunjeno' : 'Još nije'}</span>
+                  ) : p.current === null ? (
+                    <span className="text-sm text-ink-soft">{p.text}</span>
+                  ) : (
+                    <>
+                      <span className="text-base font-semibold">{fmt(p.current)}</span>
+                      <span className="text-sm text-ink-faint">
+                        {' '}
+                        / {fmt(g.data.target)} {p.unit}
+                      </span>
+                      {ms && (
+                        <span className="text-xs text-ink-soft">
+                          {' '}
+                          · sledeće {fmt(ms.value)} do {Number(ms.date.slice(8, 10))}.{Number(ms.date.slice(5, 7))}.
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+                <div className="h-2.5 rounded-full bg-paper-sunk overflow-hidden mt-2">
+                  <div className="h-full rounded-full" style={{ width: `${Math.max(p.pct, 2)}%`, background: col }} />
+                </div>
+                {deadline && (
+                  <div className="text-xs text-ink-faint tabular mt-1.5 truncate">
+                    do {deadline.slice(8, 10)}.{deadline.slice(5, 7)}.{deadline.slice(0, 4)}. ·{' '}
+                    {left !== null && left >= 0 ? `još ${left} dana` : 'rok prošao'}
+                  </div>
+                )}
+                <GoalCounter id={g.id} data={g.data} compact />
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <a href="#/ciljevi" className="text-xs text-accent mb-3 inline-block">
+          + Postavi ciljeve
+        </a>
+      )}
+
+
+      <HabitsTodayRow date={date} />
+      <Habits2027 />
+    </div>
+  )
+}
+
+/** Kompaktan red: navike zakazane za danas + čip kalorija. */
+function HabitsTodayRow({ date }: { date: string }) {
+  const [settings] = useSettings()
+  const habits = habitsDue(date)
+  const eaten = eatenToday(date)
+  const kcalOk = caloriesOk(date)
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 mb-3">
+      <span className="text-xs font-semibold text-ink-faint uppercase tracking-wide mr-1">Navike danas</span>
+      {habits.map((h) => {
+        const done = habitDone(h.data, date)
+        return (
+          <button
+            key={h.id}
+            onClick={() => toggleHabit(h.id, date)}
+            className={cx(
+              'px-3 py-1 rounded-full text-sm border transition',
+              done ? 'bg-emerald-600 border-emerald-600 text-white' : 'meal-todo text-ink-soft',
+            )}
+          >
+            {done ? '✓ ' : ''}
+            {h.data.alias || h.data.name}
+          </button>
+        )
+      })}
+      <a
+        href="#/ishrana"
+        className={cx(
+          'px-3 py-1 rounded-full text-sm border tabular',
+          kcalOk ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line bg-paper-raised text-ink-soft hover:border-ink-faint',
+        )}
+        title="Iz Ishrane (pojedeno)"
+      >
+        Kalorije {Math.round(eaten.kcal)}/{settings.kcalGoal}
+      </a>
+    </div>
+  )
+}
+
+/** Procenat ispunjenja od 1.1.2027, cilj ≥80%. */
+function Habits2027() {
+  useVersion()
+  const stats = habitStats()
+  return (
+    <Card className="shrink-0 px-4 py-3">
+      <div className="flex items-baseline justify-between mb-1.5">
+        <h2 className="text-base font-semibold">Navike {TRACK_START.slice(0, 4)}</h2>
+        <span className="text-xs text-ink-faint">cilj ≥{TARGET_PCT}%</span>
+      </div>
+      <div className="space-y-1">
+        {stats.map((s) => {
+          const ok = s.pct !== null && s.pct >= TARGET_PCT
+          return (
+            <div key={s.key} className="flex items-baseline gap-2 text-sm">
+              <span className="flex-1 min-w-0 truncate">
+                {s.name}
+                {s.year && s.started && (
+                  <span className="text-xs text-ink-faint">
+                    {' '}
+                    · {s.year.done} od {s.year.planned} (min. {s.year.min})
+                  </span>
+                )}
+              </span>
+              <span className={cx('tabular shrink-0', ok && 'font-semibold')} style={{ color: s.pct === null ? undefined : progressColor(Math.min(100, (s.pct / TARGET_PCT) * 100)) }}>
+                {!s.started ? 'od 1.1.' : s.pct === null ? '—' : `${ok ? '✓ ' : ''}${s.pct}%`}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
