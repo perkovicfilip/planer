@@ -127,6 +127,13 @@ export function bulkStartWeight(): WeightData | undefined {
 
 /** Boja trake cilja: crvena na 0%, postepeno ka zelenoj na 100%. */
 export function progressColor(pct: number): string {
-  const p = Math.max(0, Math.min(100, pct)) / 100
-  return `hsl(${Math.round(120 * p)} 70% 45%)`
+  // neutralno dok cilj nije ispunjen, zeleno tek na 100%
+  return pct >= 100 ? '#16a34a' : '#94a3b8'
+}
+
+/** Sledeći međucilj (prvi čiji datum nije prošao, ili koji još nije dostignut). */
+export function nextMilestone(g: GoalData, current: number | null): { date: string; value: number } | null {
+  const ms = [...(g.milestones ?? [])].sort((a, b) => a.date.localeCompare(b.date))
+  const t = today()
+  return ms.find((m) => m.date >= t && (current === null || current < m.value)) ?? ms.find((m) => m.date >= t) ?? null
 }

@@ -206,6 +206,36 @@ function GoalEditor({ id, onClose, count }: { id: string | 'new' | null; onClose
       <Field label="Rok">
         <input type="date" className="w-full" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || undefined)} />
       </Field>
+      <Field label="Međuciljevi (opciono)">
+        <div className="space-y-1.5">
+          {(d.milestones ?? []).map((m, i) => (
+            <div key={i} className="flex gap-2 items-center">
+              <input
+                type="date"
+                className="flex-1"
+                value={m.date}
+                onChange={(e) => set('milestones', (d.milestones ?? []).map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))}
+              />
+              <input
+                type="number"
+                className="w-24"
+                value={m.value}
+                onChange={(e) => set('milestones', (d.milestones ?? []).map((x, j) => (j === i ? { ...x, value: Number(e.target.value) } : x)))}
+              />
+              <button type="button" className="text-ink-faint hover:text-ink px-1" title="Ukloni" onClick={() => set('milestones', (d.milestones ?? []).filter((_, j) => j !== i))}>
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="text-sm text-accent"
+            onClick={() => set('milestones', [...(d.milestones ?? []), { date: d.deadline ?? today(), value: d.target }])}
+          >
+            + Međucilj
+          </button>
+        </div>
+      </Field>
       <Field label="Brojač dana (opciono)">
         <label className="flex items-center gap-2 text-sm mb-1.5">
           <input
