@@ -5,7 +5,7 @@ import type { Category, EventData, FloatingData } from '../lib/types'
 import { Button, Card, cx } from './kit'
 
 /** Događaji bez tačnog datuma — stoje na oku dok im ne odrediš dan. */
-export function Undated() {
+export function Undated({ wide = false }: { wide?: boolean }) {
   const raw = useKind<FloatingData>('floating')
   const items = [...raw].sort((a, b) => (a.data.order ?? 1e9) - (b.data.order ?? 1e9) || a.updated_at.localeCompare(b.updated_at))
   const [dragId, setDragId] = useState<string | null>(null)
@@ -47,7 +47,7 @@ export function Undated() {
   }
 
   return (
-    <Card className="p-3 mt-3">
+    <Card className={wide ? 'p-3 mt-4' : 'p-3 mt-3'}>
       <div className="flex items-center justify-between mb-2">
         <span className="text-sm font-semibold">Bez tačnog datuma</span>
         <button onClick={() => setOpen(!open)} className="text-ink-faint hover:text-ink" title="Dodaj">
@@ -56,7 +56,7 @@ export function Undated() {
       </div>
 
       {open && (
-        <div className="space-y-1.5 mb-3">
+        <div className={wide ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5 mb-3 items-center' : 'space-y-1.5 mb-3'}>
           <select className="w-full text-sm py-1" value={catId} onChange={(e) => setCatId(e.target.value)}>
             <option value="">Događaj…</option>
             {sortedCats.map((c) => (
@@ -82,7 +82,7 @@ export function Undated() {
       {items.length === 0 && !open ? (
         <div className="text-xs text-ink-faint">Ništa. Klikni + kad znaš nešto otprilike.</div>
       ) : (
-        <div className="space-y-1.5">
+        <div className={wide ? 'flex flex-wrap gap-2' : 'space-y-1.5'}>
           {items.map((it) => {
             const c = it.data.categoryId ? catMap.get(it.data.categoryId) : undefined
             return (
@@ -111,6 +111,7 @@ export function Undated() {
                 title="Prevuci da promeniš redosled"
                 className={cx(
                   'rounded-lg border px-2 py-1.5 cursor-grab active:cursor-grabbing',
+                  wide && 'min-w-[160px] max-w-[280px]',
                   overId === it.id && dragId !== it.id ? 'border-accent border-t-4' : 'border-line',
                   dragId === it.id && 'opacity-40',
                 )}

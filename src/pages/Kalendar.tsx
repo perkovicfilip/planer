@@ -386,6 +386,7 @@ export default function Kalendar({ param }: { param?: string }) {
           ) : (
             <MonthBig y={anchor.y} m={anchor.m} marks={marks} onAdd={setAdding} ftn={ftn} />
           )}
+          <Undated wide />
         </div>
 
         {/* Legenda */}
@@ -433,7 +434,6 @@ export default function Kalendar({ param }: { param?: string }) {
               </>
             )}
           </Card>
-          <Undated />
         </aside>
       </div>
 
