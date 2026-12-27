@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Book, Film, Tv, Shuffle, Star, Trash2, Pencil, Plus } from 'lucide-react'
+import { Book, Film, Shuffle, Star, Trash2, Pencil, Plus } from 'lucide-react'
 import { store, useKind } from '../lib/store'
 import type { Item, MediaData, MediaType } from '../lib/types'
 import { fmtShort, today } from '../lib/dates'
@@ -7,7 +7,6 @@ import { Button, Card, Empty, Field, IconButton, Modal, PageHeader, SectionTitle
 
 const TYPES: { v: MediaType; label: string; icon: React.ReactNode }[] = [
   { v: 'film', label: 'Filmovi', icon: <Film size={15} /> },
-  { v: 'serija', label: 'Serije', icon: <Tv size={15} /> },
   { v: 'knjiga', label: 'Knjige', icon: <Book size={15} /> },
 ]
 
@@ -15,20 +14,19 @@ export default function Lista() {
   const all = useKind<MediaData>('media')
   const [type, setType] = useState<MediaType>('film')
   const [title, setTitle] = useState('')
-  const [who, setWho] = useState('')
   const [pick, setPick] = useState<Item<MediaData> | null>(null)
   const [edit, setEdit] = useState<Item<MediaData> | null>(null)
   const [rate, setRate] = useState<Item<MediaData> | null>(null)
 
-  const list = all.filter((m) => m.data.type === type)
+  // serije se vode zajedno sa filmovima
+  const list = all.filter((m) => (m.data.type === 'serija' ? 'film' : m.data.type) === type)
   const todo = list.filter((m) => !m.data.done).sort((a, b) => b.updated_at.localeCompare(a.updated_at))
   const done = list.filter((m) => m.data.done).sort((a, b) => (b.data.doneOn ?? '').localeCompare(a.data.doneOn ?? ''))
 
   const add = () => {
     if (!title.trim()) return
-    store.put<MediaData>('media', { title: title.trim(), type, done: false, recommendedBy: who.trim() || undefined })
+    store.put<MediaData>('media', { title: title.trim(), type, done: false })
     setTitle('')
-    setWho('')
   }
   const random = () => {
     if (todo.length === 0) return
@@ -38,7 +36,7 @@ export default function Lista() {
 
   return (
     <div>
-      <PageHeader title="Filmovi i knjige" sub="Šta da gledam ili čitam kad mi se gleda ili čita." />
+      <PageHeader title="Filmovi i knjige" />
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <Segmented<MediaType>
           value={type}
@@ -62,12 +60,11 @@ export default function Lista() {
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             className="flex-1"
-            placeholder={type === 'knjiga' ? 'Naziv knjige' : type === 'serija' ? 'Naziv serije' : 'Naziv filma'}
+            placeholder={type === 'knjiga' ? 'Naziv knjige' : 'Naziv filma'}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && add()}
           />
-          <input className="sm:w-48" placeholder="Ko je preporučio?" value={who} onChange={(e) => setWho(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
           <Button variant="primary" onClick={add} disabled={!title.trim()}>
             <Plus size={16} /> Dodaj
           </Button>
@@ -86,13 +83,7 @@ export default function Lista() {
                   <li key={m.id} className="flex items-center gap-3 py-1.5">
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium">{m.data.title}</div>
-                      {(m.data.recommendedBy || m.data.note) && (
-                        <div className="text-xs text-ink-faint truncate">
-                          {m.data.recommendedBy && `preporuka: ${m.data.recommendedBy}`}
-                          {m.data.recommendedBy && m.data.note && ' · '}
-                          {m.data.note}
-                        </div>
-                      )}
+                      {m.data.note && <div className="text-xs text-ink-faint truncate">{m.data.note}</div>}
                     </div>
                     <Button variant="soft" className="py-1.5" onClick={() => setRate(m)}>
                       ✓ {verb[0].toUpperCase() + verb.slice(1)}
@@ -135,7 +126,6 @@ export default function Lista() {
         {pick && (
           <div className="text-center py-4">
             <div className="text-2xl font-semibold">{pick.data.title}</div>
-            {pick.data.recommendedBy && <div className="text-sm text-ink-soft mt-1">preporuka: {pick.data.recommendedBy}</div>}
             <div className="flex justify-center gap-2 mt-4">
               <Button onClick={random}>
                 <Shuffle size={15} /> Drugo
@@ -240,9 +230,6 @@ function MediaEditor({ item, onClose }: { item: Item<MediaData> | null; onClose:
       </Field>
       <Field label="Vrsta">
         <Segmented<MediaType> value={d.type} onChange={(v) => setD({ ...d, type: v })} options={TYPES.map((t) => ({ value: t.v, label: t.label }))} />
-      </Field>
-      <Field label="Ko je preporučio">
-        <input className="w-full" value={d.recommendedBy ?? ''} onChange={(e) => setD({ ...d, recommendedBy: e.target.value || undefined })} />
       </Field>
       <Field label="Beleška">
         <textarea className="w-full" rows={2} value={d.note ?? ''} onChange={(e) => setD({ ...d, note: e.target.value || undefined })} />
