@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2, ArrowUp, ArrowDown, Check, Play } from 'lucide-react'
+import { Plus, Trash2, ArrowUp, ArrowDown, Check, Play, TrendingUp } from 'lucide-react'
 import { store, useKind, useVersion } from '../lib/store'
 import type { ExerciseData, Item, LoggedSet, SessionData, WorkoutData } from '../lib/types'
 import { fmtLong, fmtShort, today } from '../lib/dates'
 import { GYM_PER_WEEK, chooseToday, lastLogged, nextWorkout, progressFor, saveSession, sessionOn, sessions, upperReps, weekCount } from '../lib/training'
-import { habitStat } from '../lib/habits'
-import { HabitRow } from '../ui/HabitRow'
-import { Button, Card, Empty, Field, IconButton, LineChart, Modal, PageHeader, cx } from '../ui/kit'
+import { TARGET_PCT, habitStat } from '../lib/habits'
+import { Button, Card, Empty, Field, IconButton, LineChart, Modal, PageHeader, Segmented, cx } from '../ui/kit'
 
 // ======================================================================
 // Trening: rotacija šablona (U1 → L1 → U2 → L2…), brz ili beležen trening,
@@ -22,10 +21,12 @@ export default function Trening() {
   const date = today()
   const doneToday = sessionOn(date)
   const [editing, setEditing] = useState(false)
+  const [overview, setOverview] = useState(false)
   const [logging, setLogging] = useState<string | null>(null) // workoutId
-  const [detail, setDetail] = useState<Item<SessionData> | null>(null)
   const gym = habitStat('gym')
   const week = weekCount(date)
+  const nextIdx = next ? ws.findIndex((w) => w.id === next.id) : -1
+  const gymOk = gym?.pct != null && gym.pct >= TARGET_PCT
 
   // nastavi započet trening posle osvežavanja
   useEffect(() => {
@@ -38,127 +39,194 @@ export default function Trening() {
   }, [])
 
   return (
-    <div className="md:flex md:flex-col md:flex-1 md:min-h-0">
+    <div>
       <PageHeader
         title="Trening"
         right={
-          <Button className="hidden md:inline-flex" onClick={() => setEditing(true)}>
-            Moji treninzi
-          </Button>
+          <div className="hidden md:flex gap-2">
+            <Button onClick={() => setOverview(true)}>
+              <TrendingUp size={15} /> Napredak i istorija
+            </Button>
+            <Button onClick={() => setEditing(true)}>Moji treninzi</Button>
+          </div>
         }
       />
 
-      <div className="grid md:grid-cols-[1fr_300px] gap-4 mb-4">
-        {/* Sledeći trening */}
-        <Card className="p-4">
-          {ws.length === 0 ? (
-            <Empty>Napravi šablone (npr. Upper 1, Lower 1, Upper 2, Lower 2) u „Moji treninzi“.</Empty>
-          ) : (
+      {/* tanak red: nedelja + 2027 */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm mb-3">
+        <span className="flex items-center gap-2">
+          <span className="text-ink-faint">Ova nedelja</span>
+          <span className="tracking-[0.15em] text-base leading-none">
+            {Array.from({ length: GYM_PER_WEEK }, (_, i) => (
+              <span key={i} className={i < week ? 'text-emerald-500' : 'text-ink-faint/50'}>
+                {i < week ? '●' : '○'}
+              </span>
+            ))}
+          </span>
+          <span className={cx('font-semibold tabular', week >= GYM_PER_WEEK && 'text-emerald-600')}>
+            {week}/{GYM_PER_WEEK}
+          </span>
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="text-ink-faint">2027</span>
+          {gym?.started ? (
             <>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div>
-                  <div className="text-xs uppercase tracking-wide text-ink-faint font-semibold">Sledeći trening</div>
-                  <div className="text-2xl font-bold">{next?.data.name}</div>
-                </div>
+              <span className={cx('font-semibold tabular', gymOk ? 'text-emerald-600' : 'text-rose-600')}>
+                {gym.pct ?? 0}%{gymOk && ' ✓'}
+              </span>
+              <span className="text-ink-faint tabular">
+                ({gym.done}/{gym.planned}) · cilj ≥{TARGET_PCT}%
+              </span>
+            </>
+          ) : (
+            <span className="text-ink-faint">od 1.1.</span>
+          )}
+        </span>
+      </div>
+
+      <Card className="p-4 max-w-3xl">
+        {ws.length === 0 || !next ? (
+          <Empty>Napravi šablone (npr. Upper 1, Lower 1, Upper 2, Lower 2) u „Moji treninzi“.</Empty>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-xs uppercase tracking-wide text-ink-faint font-semibold">Sledeći:</span>
+              <span className="text-xl font-bold">{next.data.name}</span>
+              <label className="ml-auto text-sm text-accent cursor-pointer relative">
+                promeni
                 <select
-                  className="text-sm py-1"
-                  value={next?.id ?? ''}
+                  className="absolute inset-0 opacity-0 cursor-pointer"
+                  value={next.id}
                   onChange={(e) => chooseToday(e.target.value)}
-                  title="Promeni trening za danas"
+                  title="Izaberi drugi trening za danas"
                 >
                   {ws.map((w) => (
                     <option key={w.id} value={w.id}>
-                      Promeni: {w.data.name}
+                      {w.data.name}
                     </option>
                   ))}
                 </select>
+              </label>
+            </div>
+            {/* rotacija */}
+            <div className="flex flex-wrap items-center gap-1 text-xs text-ink-faint mt-1">
+              {ws.map((w, i) => (
+                <span key={w.id} className="flex items-center gap-1">
+                  {i > 0 && <span>→</span>}
+                  <span className={cx(i === nextIdx && 'text-accent font-semibold', i < nextIdx && 'text-ink-soft')}>
+                    {short(w.data.name)}
+                    {i < nextIdx ? ' ✓' : i === nextIdx ? ' ●' : ''}
+                  </span>
+                </span>
+              ))}
+            </div>
+            {doneToday && (
+              <div className="mt-2 text-sm text-emerald-600 font-semibold">
+                ✓ Danas urađeno: {doneToday.data.workoutId ? store.get<WorkoutData>(doneToday.data.workoutId)?.data.name : 'trening'} (
+                {doneToday.data.mode === 'logged' ? 'beleženo' : 'brzo'})
               </div>
-              {doneToday && (
-                <div className="mt-2 text-sm text-emerald-600 font-semibold">
-                  ✓ Danas urađeno: {doneToday.data.workoutId ? store.get<WorkoutData>(doneToday.data.workoutId)?.data.name : 'trening'} ({doneToday.data.mode === 'logged' ? 'beleženo' : 'brzo'})
-                </div>
-              )}
-              <ul className="hidden md:block text-sm text-ink-soft mt-3 space-y-0.5">
-                {next?.data.exercises.map((e, i) => (
-                  <li key={i} className="flex justify-between max-w-md">
-                    <span>{exName(e.exerciseId)}</span>
-                    <span className="tabular text-ink-faint">
+            )}
+
+            {/* vežbe */}
+            <ul className="mt-3 divide-y divide-line text-sm">
+              {next.data.exercises.map((e, i) => {
+                const last = lastLogged(e.exerciseId)
+                const top = last.reduce<LoggedSet | null>((b, x) => (b === null || (x.kg ?? 0) > (b.kg ?? 0) ? x : b), null)
+                const up = upperReps(e.reps)
+                const reached = up !== null && last.length > 0 && last.every((x) => (x.reps ?? 0) >= up)
+                return (
+                  <li key={i} className="flex flex-wrap items-baseline gap-x-2 py-1.5">
+                    <span className="font-medium w-full sm:w-auto sm:flex-1 min-w-0 truncate">{exName(e.exerciseId)}</span>
+                    <span className="tabular text-ink-faint whitespace-nowrap">
                       {e.sets} × {e.reps}
                     </span>
+                    <span className="tabular text-ink-soft whitespace-nowrap ml-auto sm:w-40 text-right">
+                      {top ? `prošli: ${top.kg ?? '–'} kg × ${top.reps ?? '–'}` : <span className="text-ink-faint">prošli: —</span>}
+                      {reached && (
+                        <span className="text-emerald-600 font-bold ml-1" title="Prošli put dostignuta gornja granica — dodaj težinu">
+                          ↑
+                        </span>
+                      )}
+                    </span>
                   </li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap gap-2 mt-4">
-                <Button
-                  className="py-2.5 px-4"
-                  onClick={() => next && saveSession({ date, workoutId: next.id, mode: 'quick' })}
-                  disabled={!next}
-                >
-                  <Check size={16} /> Uradio (brzo)
-                </Button>
-                <Button variant="primary" className="py-2.5 px-4" onClick={() => next && setLogging(next.id)} disabled={!next}>
-                  <Play size={16} /> Započni i beleži
-                </Button>
-              </div>
-            </>
-          )}
-        </Card>
+                )
+              })}
+            </ul>
 
-        {/* Kvota */}
-        <Card className="p-4">
-          <div className="text-xs uppercase tracking-wide text-ink-faint font-semibold">Ova nedelja</div>
-          <div className={cx('text-3xl font-bold tabular', week >= GYM_PER_WEEK && 'text-emerald-600')}>
-            {week}/{GYM_PER_WEEK}
-          </div>
-          <div className="mt-3">{gym && <HabitRow s={gym} />}</div>
-        </Card>
-      </div>
-
-      {/* Istorija + napredak (laptop) */}
-      <div className="hidden md:grid md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
-        <History onOpen={setDetail} />
-        <Progress />
-      </div>
+            <div className="flex flex-wrap gap-2 mt-4">
+              <Button className="py-2.5 px-4" onClick={() => saveSession({ date, workoutId: next.id, mode: 'quick' })}>
+                <Check size={16} /> Uradio (brzo)
+              </Button>
+              <Button variant="primary" className="py-2.5 px-4" onClick={() => setLogging(next.id)}>
+                <Play size={16} /> Započni i beleži
+              </Button>
+            </div>
+          </>
+        )}
+      </Card>
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Moji treninzi" wide>
         <WorkoutsCard />
       </Modal>
+      <Overview open={overview} onClose={() => setOverview(false)} />
       <LogSession workoutId={logging} onClose={() => setLogging(null)} />
-      <SessionDetail item={detail} onClose={() => setDetail(null)} />
     </div>
   )
 }
 
-// ---------------- Istorija ----------------
+/** „Upper 1“ → „U1“, „Lower A“ → „LA“. */
+function short(name: string) {
+  const parts = name.trim().split(/\s+/)
+  if (parts.length < 2) return name
+  return parts.map((p) => (/^\d+$/.test(p) || p.length === 1 ? p : p[0].toUpperCase())).join('')
+}
+
+// ---------------- Napredak i istorija (prozor) ----------------
+
+function Overview({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [tab, setTab] = useState<'napredak' | 'istorija'>('napredak')
+  const [detail, setDetail] = useState<Item<SessionData> | null>(null)
+  if (!open) return null
+  return (
+    <>
+      <Modal open onClose={onClose} title="Napredak i istorija" wide tall>
+        <div className="mb-3">
+          <Segmented<'napredak' | 'istorija'>
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'napredak', label: 'Napredak' },
+              { value: 'istorija', label: 'Istorija' },
+            ]}
+          />
+        </div>
+        {tab === 'napredak' ? <ProgressList /> : <History onOpen={setDetail} />}
+      </Modal>
+      <SessionDetail item={detail} onClose={() => setDetail(null)} />
+    </>
+  )
+}
 
 function History({ onOpen }: { onOpen: (s: Item<SessionData>) => void }) {
   const list = sessions()
+  if (list.length === 0) return <Empty>Još nema treninga.</Empty>
   return (
-    <Card className="flex flex-col min-h-0">
-      <div className="px-4 pt-3 pb-1 font-semibold">Istorija</div>
-      <div className="px-4 pb-3 md:overflow-y-auto md:min-h-0">
-        {list.length === 0 ? (
-          <Empty>Još nema treninga.</Empty>
-        ) : (
-          <ul className="divide-y divide-line">
-            {list.map((s) => {
-              const w = s.data.workoutId ? store.get<WorkoutData>(s.data.workoutId) : undefined
-              return (
-                <li key={s.id}>
-                  <button onClick={() => onOpen(s)} className="w-full flex items-center gap-3 py-2 text-left hover:bg-paper-sunk/50 rounded">
-                    <span className="text-sm text-ink-soft w-32 shrink-0">{fmtShort(s.data.date)}</span>
-                    <span className="flex-1 font-medium truncate">{w?.data.name ?? 'Trening'}</span>
-                    <span className={cx('text-xs px-2 py-0.5 rounded-full', s.data.mode === 'logged' ? 'bg-accent/15 text-accent' : 'bg-paper-sunk text-ink-faint')}>
-                      {s.data.mode === 'logged' ? 'beleženo' : 'brzo'}
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </div>
-    </Card>
+    <ul className="divide-y divide-line">
+      {list.map((s) => {
+        const w = s.data.workoutId ? store.get<WorkoutData>(s.data.workoutId) : undefined
+        return (
+          <li key={s.id}>
+            <button onClick={() => onOpen(s)} className="w-full flex items-center gap-3 py-2 px-1 text-left hover:bg-paper-sunk/50 rounded">
+              <span className="text-sm text-ink-soft w-32 shrink-0">{fmtShort(s.data.date)}</span>
+              <span className="flex-1 font-medium truncate">{w?.data.name ?? 'Trening'}</span>
+              <span className={cx('text-xs px-2 py-0.5 rounded-full', s.data.mode === 'logged' ? 'bg-accent/15 text-accent' : 'bg-paper-sunk text-ink-faint')}>
+                {s.data.mode === 'logged' ? 'beleženo' : 'brzo'}
+              </span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -205,28 +273,73 @@ function SessionDetail({ item, onClose }: { item: Item<SessionData> | null; onCl
   )
 }
 
-// ---------------- Napredak ----------------
-
-function Progress() {
-  const exercises = useKind<ExerciseData>('exercise').sort((a, b) => a.data.name.localeCompare(b.data.name))
-  const [ex, setEx] = useState('')
-  const sel = ex || exercises[0]?.id || ''
-  const pts = sel ? progressFor(sel) : []
+function Sparkline({ pts }: { pts: number[] }) {
+  if (pts.length < 2) return <svg width="90" height="24" />
+  const min = Math.min(...pts)
+  const max = Math.max(...pts)
+  const r = max - min || 1
+  const d = pts.map((y, i) => `${(i / (pts.length - 1)) * 88 + 1},${22 - ((y - min) / r) * 20}`).join(' ')
   return (
-    <Card className="p-4 flex flex-col min-h-0">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="font-semibold">Napredak</span>
-        <select className="text-sm py-1 max-w-[60%]" value={sel} onChange={(e) => setEx(e.target.value)}>
-          {exercises.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.data.name}
-            </option>
-          ))}
-        </select>
+    <svg width="90" height="24" className="shrink-0">
+      <polyline points={d} fill="none" stroke="rgb(var(--accent))" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+const fmtKg = (n: number) => n.toLocaleString('sr-RS', { maximumFractionDigits: 1 })
+const dm = (iso: string) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.`
+
+function ProgressList() {
+  const exercises = useKind<ExerciseData>('exercise').sort((a, b) => a.data.name.localeCompare(b.data.name, 'sr'))
+  const [sel, setSel] = useState<string | null>(null)
+  const rows = exercises.map((e) => ({ e, pts: progressFor(e.id) }))
+  const chosen = sel ? rows.find((r) => r.e.id === sel) : undefined
+  if (chosen)
+    return (
+      <div>
+        <button className="text-sm text-accent mb-2" onClick={() => setSel(null)}>
+          ← Sve vežbe
+        </button>
+        <div className="font-semibold text-lg mb-1">{chosen.e.data.name}</div>
+        <div className="text-xs text-ink-faint mb-3">Najveća težina po beleženom treningu</div>
+        <LineChart points={chosen.pts.map((p) => ({ x: fmtShort(p.x), y: p.y }))} unit=" kg" height={260} />
       </div>
-      <div className="text-xs text-ink-faint mb-2">Najveća težina po beleženom treningu</div>
-      <LineChart points={pts.map((p) => ({ x: fmtShort(p.x), y: p.y }))} unit=" kg" height={180} />
-    </Card>
+    )
+  if (rows.length === 0) return <Empty>Nema vežbi.</Empty>
+  return (
+    <ul className="divide-y divide-line">
+      {rows.map(({ e, pts }) => {
+        const first = pts[0]
+        const last = pts[pts.length - 1]
+        const diff = first && last ? last.y - first.y : 0
+        return (
+          <li key={e.id}>
+            <button onClick={() => setSel(e.id)} className="w-full flex items-center gap-3 py-2 px-1 text-left hover:bg-paper-sunk/50 rounded">
+              <span className="flex-1 min-w-0 font-medium truncate">{e.data.name}</span>
+              {first ? (
+                <>
+                  <span className="tabular text-sm text-ink-soft whitespace-nowrap">
+                    {fmtKg(first.y)} → <b className="text-ink">{fmtKg(last.y)} kg</b>
+                  </span>
+                  <span
+                    className={cx(
+                      'tabular text-sm w-32 text-right whitespace-nowrap',
+                      diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-rose-600' : 'text-ink-faint',
+                    )}
+                  >
+                    {diff > 0 ? '+' : ''}
+                    {fmtKg(diff)} kg od {dm(first.x)}
+                  </span>
+                  <Sparkline pts={pts.map((p) => p.y)} />
+                </>
+              ) : (
+                <span className="text-sm text-ink-faint">nema beleženih</span>
+              )}
+            </button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
