@@ -91,6 +91,8 @@ export interface HabitData {
   doneDates: string[]
   time?: string // opcionalno vreme za notifikaciju
   startDate?: string // od kada se računa procenat (podrazumevano 1.1.2027)
+  perWeek?: number // navika sa nedeljnom kvotom (bez fiksnih dana)
+  archived?: boolean // izbačena navika (čuva se istorija, nigde se ne prikazuje)
 }
 
 export interface FoodData {

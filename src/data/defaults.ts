@@ -77,3 +77,22 @@ export function ensureCounterStart() {
       store.update<G>(g.id, (d) => ({ ...d, counter: { ...d.counter!, start: '2027-01-01', best: 0 } }))
   store.put('meta', { done: true }, 'brojac-start-1')
 }
+
+/** Jednokratno: navike sa nedeljnom kvotom (Abs 3x, Šrot 3x) i cilj kalorija 3300/150. */
+export function ensureHabits2027() {
+  if (store.status !== 'sinhronizovano' && store.status !== 'lokalno') return
+  if (store.get('navike-2027-1')) return
+  const habits = store.list<HabitData>('habit')
+  const add = (name: string, re: RegExp, color: string, order: number) => {
+    const ex = habits.find((h) => re.test(h.data.name))
+    if (ex) store.update<HabitData>(ex.id, (d) => ({ ...d, name, perWeek: 3, days: [], hidden: false }))
+    else store.put<HabitData>('habit', { name, color, days: [], order, doneDates: [], perWeek: 3 })
+  }
+  add('Abs 3x', /^abs/i, '#f59e0b', 50)
+  add('Šrot 3x', /^(šrot|srot)/i, '#14b8a6', 51)
+  // sve ostale navike se arhiviraju (istorija ostaje, nigde se ne prikazuju)
+  for (const h of habits) if (!/^(abs|šrot|srot)/i.test(h.data.name)) store.update<HabitData>(h.id, (d) => ({ ...d, archived: true }))
+  const s = store.list<{ kcalGoal?: number; proteinGoal?: number }>('settings')[0]
+  if (s) store.update<{ kcalGoal?: number; proteinGoal?: number }>(s.id, (d) => ({ ...d, kcalGoal: 3300, proteinGoal: 150 }))
+  store.put('meta', { done: true }, 'navike-2027-1')
+}

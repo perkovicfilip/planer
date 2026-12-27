@@ -5,9 +5,9 @@ import { AddWeight } from '../ui/AddWeight'
 import { useKind, useVersion } from '../lib/store'
 import type { GoalData } from '../lib/types'
 import { daysBetween, today } from '../lib/dates'
-import { habitDone, toggleHabit, useSettings } from '../lib/logic'
+import { toggleHabit, useSettings } from '../lib/logic'
 import { fmt, goalLabel, goalProgress, isYesNo, progressColor } from '../lib/goals'
-import { TARGET_PCT, TRACK_START, caloriesOk, eatenToday, habitStats, habitsDue } from '../lib/habits'
+import { TARGET_PCT, TRACK_START, caloriesOk, eatenToday, habitStats, quotaHabits } from '../lib/habits'
 import { go } from '../lib/router'
 import { Card, PageHeader, cx } from '../ui/kit'
 import { GoalCounter } from '../ui/GoalCounter'
@@ -126,31 +126,47 @@ export default function CiljeviNavike() {
   )
 }
 
-/** Kompaktan red: navike zakazane za danas + čip kalorija. */
+/** Čipovi: navike sa kvotom (štikliranje danas, prikaz ove nedelje), Gym (prikaz), kalorije. */
 function HabitsTodayRow({ date }: { date: string }) {
+  useVersion()
   const [settings] = useSettings()
-  const habits = habitsDue(date)
+  const stats = habitStats()
   const eaten = eatenToday(date)
   const kcalOk = caloriesOk(date)
+  const gym = stats.find((s) => s.key === 'gym')
   return (
     <div className="flex flex-wrap items-center gap-1.5 mb-3">
       <span className="text-xs font-semibold text-ink-faint uppercase tracking-wide mr-1">Navike danas</span>
-      {habits.map((h) => {
-        const done = habitDone(h.data, date)
+      {quotaHabits().map((h) => {
+        const done = h.data.doneDates.includes(date)
+        const st = stats.find((s) => s.key === h.id)
         return (
           <button
             key={h.id}
             onClick={() => toggleHabit(h.id, date)}
+            title={done ? 'Urađeno danas — klik da poništiš' : 'Klikni kad uradiš'}
             className={cx(
-              'px-3 py-1 rounded-full text-sm border transition',
+              'px-3 py-1 rounded-full text-sm border transition tabular',
               done ? 'bg-emerald-600 border-emerald-600 text-white' : 'meal-todo text-ink-soft',
             )}
           >
             {done ? '✓ ' : ''}
-            {h.data.alias || h.data.name}
+            {(h.data.alias || h.data.name).replace(/\s*\d+x$/i, '')} {st?.week?.done ?? 0}/{h.data.perWeek}
           </button>
         )
       })}
+      {gym && (
+        <a
+          href="#/trening"
+          title="Štiklira se u Treningu"
+          className={cx(
+            'px-3 py-1 rounded-full text-sm border tabular',
+            (gym.week?.done ?? 0) >= 4 ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line bg-paper-raised text-ink-soft hover:border-ink-faint',
+          )}
+        >
+          Gym {gym.week?.done ?? 0}/4
+        </a>
+      )}
       <a
         href="#/ishrana"
         className={cx(
@@ -170,28 +186,30 @@ function Habits2027() {
   useVersion()
   const stats = habitStats()
   return (
-    <Card className="shrink-0 px-4 py-3">
-      <div className="flex items-baseline justify-between mb-1.5">
+    <Card className="px-4 py-3">
+      <div className="flex items-baseline justify-between mb-2">
         <h2 className="text-base font-semibold">Navike {TRACK_START.slice(0, 4)}</h2>
-        <span className="text-xs text-ink-faint">cilj ≥{TARGET_PCT}%</span>
+        <span className="text-xs text-ink-faint">cilj ≥{TARGET_PCT}% · od 1.1.</span>
       </div>
-      <div className="space-y-1">
+      <div className="grid sm:grid-cols-2 gap-x-8 gap-y-3">
         {stats.map((s) => {
           const ok = s.pct !== null && s.pct >= TARGET_PCT
+          const col = s.pct === null ? undefined : ok ? '#16a34a' : progressColor(Math.min(100, (s.pct / TARGET_PCT) * 100))
           return (
-            <div key={s.key} className="flex items-baseline gap-2 text-sm">
-              <span className="flex-1 min-w-0 truncate">
-                {s.name}
-                {s.year && s.started && (
-                  <span className="text-xs text-ink-faint">
-                    {' '}
-                    · {s.year.done} od {s.year.planned} (min. {s.year.min})
-                  </span>
-                )}
-              </span>
-              <span className={cx('tabular shrink-0', ok && 'font-semibold')} style={{ color: s.pct === null ? undefined : progressColor(Math.min(100, (s.pct / TARGET_PCT) * 100)) }}>
-                {!s.started ? 'od 1.1.' : s.pct === null ? '—' : `${ok ? '✓ ' : ''}${s.pct}%`}
-              </span>
+            <div key={s.key}>
+              <div className="flex items-baseline gap-2">
+                <span className="font-semibold flex-1 min-w-0 truncate">{s.name}</span>
+                <span className="text-xs text-ink-faint tabular">{s.started ? `${s.done}/${s.planned}` : ''}</span>
+                <span className={cx('tabular font-semibold w-20 text-right whitespace-nowrap', ok && 'text-emerald-600')} style={ok ? undefined : { color: col }}>
+                  {!s.started ? 'od 1.1.' : s.pct === null ? '—' : `${ok ? '✓ ' : ''}${s.pct}%`}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-paper-sunk overflow-hidden mt-1">
+                <div className="h-full rounded-full" style={{ width: `${s.pct ?? 0}%`, background: col ?? 'transparent' }} />
+              </div>
+              <div className="text-xs text-ink-faint tabular mt-0.5">
+                godišnje {s.year.done} od {s.year.planned} (min. {s.year.min})
+              </div>
             </div>
           )
         })}

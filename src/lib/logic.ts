@@ -367,7 +367,7 @@ export function obligationsFor(date: string): Obligation[] {
   }
 
   for (const h of store.list<HabitData>('habit').sort((a, b) => a.data.order - b.data.order)) {
-    if (!habitDue(h.data, date)) continue
+    if (h.data.archived || !habitDue(h.data, date)) continue
     out.push({
       key: 'hb:' + h.id + ':' + date,
       title: h.data.alias || h.data.name,
