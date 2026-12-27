@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { PassSubject } from '../ui/PassSubject'
 import { useKind, useVersion } from '../lib/store'
 import type { GoalData } from '../lib/types'
 import { daysBetween, today } from '../lib/dates'
@@ -12,6 +15,7 @@ export default function CiljeviNavike() {
   useVersion()
   const date = today()
   const goals = useKind<GoalData>('goal').sort((a, b) => a.data.order - b.data.order)
+  const [passing, setPassing] = useState(false)
   return (
     <div>
       <PageHeader
@@ -35,8 +39,22 @@ export default function CiljeviNavike() {
               <div key={g.id} role="button" title="Ciljevi" onClick={() => go('podesavanja')} className="min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3 cursor-pointer hover:border-ink-faint">
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold leading-tight truncate">{title}</span>
-                  <span className="text-lg font-bold tabular leading-none" style={{ color: col }}>
-                    {Math.round(p.pct)}%
+                  <span className="flex items-center gap-2">
+                    {g.data.type === 'espb' && (
+                      <button
+                        title="Položio ispit"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setPassing(true)
+                        }}
+                        className="w-7 h-7 rounded-full border border-line grid place-items-center text-ink-soft hover:text-ink hover:border-ink"
+                      >
+                        <Plus size={15} />
+                      </button>
+                    )}
+                    <span className="text-lg font-bold tabular leading-none" style={{ color: col }}>
+                      {Math.round(p.pct)}%
+                    </span>
                   </span>
                 </div>
                 <div className="mt-1 tabular truncate">
@@ -83,6 +101,7 @@ export default function CiljeviNavike() {
 
       <HabitsTodayRow date={date} />
       <Habits2027 />
+      <PassSubject open={passing} onClose={() => setPassing(false)} />
     </div>
   )
 }
