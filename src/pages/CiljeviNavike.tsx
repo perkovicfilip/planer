@@ -2,7 +2,8 @@ import { useKind, useVersion } from '../lib/store'
 import type { GoalData } from '../lib/types'
 import { daysBetween, today } from '../lib/dates'
 import { habitDone, toggleHabit, useSettings } from '../lib/logic'
-import { fmt, goalLabel, goalProgress, isYesNo, nextMilestone, progressColor } from '../lib/goals'
+import { counterState, fmt, goalLabel, goalProgress, isYesNo, nextMilestone, progressColor, resetCounter } from '../lib/goals'
+import { RotateCcw } from 'lucide-react'
 import { TARGET_PCT, TRACK_START, caloriesOk, eatenToday, habitStats, habitsDue } from '../lib/habits'
 import { go } from '../lib/router'
 import { Card, PageHeader, cx } from '../ui/kit'
@@ -24,11 +25,12 @@ export default function CiljeviNavike() {
         }
       />
       {goals.length > 0 ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4 text-left w-full">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 mb-4 text-left w-full">
           {goals.map((g) => {
             const p = goalProgress(g.data)
             const { title, deadline } = goalLabel(g.data)
             const yn = isYesNo(g.data)
+            const counter = yn ? counterState(g.data) : null
             const left = deadline ? daysBetween(date, deadline) : null
             const col = progressColor(p.pct)
             const ms = g.data.type === 'kg' || g.data.unit === 'kg' ? nextMilestone(g.data, p.current) : null
@@ -36,10 +38,26 @@ export default function CiljeviNavike() {
               <div key={g.id} role="button" title="Ciljevi" onClick={() => go('ciljevi')} className="min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3 cursor-pointer hover:border-ink-faint">
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold leading-tight truncate">{title}</span>
-                  <span className="text-lg font-bold tabular leading-none" style={{ color: col }}>
-                    {Math.round(p.pct)}%
-                  </span>
+                  {counter ? (
+                    <span className={cx('text-xs font-semibold', p.pct >= 100 ? 'text-emerald-600' : 'text-ink-faint')}>{p.pct >= 100 ? '✓ Ispunjeno' : 'Još nije'}</span>
+                  ) : (
+                    <span className="text-lg font-bold tabular leading-none" style={{ color: col }}>
+                      {Math.round(p.pct)}%
+                    </span>
+                  )}
                 </div>
+                {counter ? (
+                  <div className="mt-1.5 tabular">
+                    <div>
+                      <span className="text-sm text-ink-faint">{counter.label}: </span>
+                      <span className="text-2xl font-bold">{counter.started ? counter.days : 0}</span>
+                      <span className="text-sm font-semibold"> d</span>
+                      <span className="text-sm text-ink-faint"> · Rekord: </span>
+                      <span className="text-base font-semibold">{counter.best} d</span>
+                    </div>
+                    {!counter.started && <div className="text-xs text-ink-faint">kreće 1. januara</div>}
+                  </div>
+                ) : (
                 <div className="mt-1 tabular truncate">
                   {yn ? (
                     <span className="text-sm text-ink-soft">{p.pct >= 100 ? '✓ Ispunjeno' : 'Još nije'}</span>
@@ -61,16 +79,25 @@ export default function CiljeviNavike() {
                     </>
                   )}
                 </div>
-                <div className="h-2.5 rounded-full bg-paper-sunk overflow-hidden mt-2">
-                  <div className="h-full rounded-full" style={{ width: `${Math.max(p.pct, 2)}%`, background: col }} />
-                </div>
+                )}
+                {!counter && (
+                  <div className="h-2.5 rounded-full bg-paper-sunk overflow-hidden mt-2">
+                    <div className="h-full rounded-full" style={{ width: `${Math.max(p.pct, 2)}%`, background: col }} />
+                  </div>
+                )}
                 {deadline && (
                   <div className="text-xs text-ink-faint tabular mt-1.5 truncate">
                     do {deadline.slice(8, 10)}.{deadline.slice(5, 7)}.{deadline.slice(0, 4)}. ·{' '}
                     {left !== null && left >= 0 ? `još ${left} dana` : 'rok prošao'}
                   </div>
                 )}
-                <GoalCounter id={g.id} data={g.data} compact />
+                {counter ? (
+                  <div className="flex justify-end mt-1">
+                    <ResetButton id={g.id} />
+                  </div>
+                ) : (
+                  <GoalCounter id={g.id} data={g.data} compact />
+                )}
               </div>
             )
           })}
@@ -159,5 +186,20 @@ function Habits2027() {
         })}
       </div>
     </Card>
+  )
+}
+
+function ResetButton({ id }: { id: string }) {
+  return (
+    <button
+      title="Reset — brojač kreće od 0, rekord ostaje"
+      className="text-xs text-ink-faint hover:text-rose-600 inline-flex items-center gap-1"
+      onClick={(e) => {
+        e.stopPropagation()
+        if (confirm('Resetovati brojač? Kreće od 0, rekord ostaje.')) resetCounter(id)
+      }}
+    >
+      <RotateCcw size={12} /> Reset
+    </button>
   )
 }

@@ -57,3 +57,29 @@ export function ensureLicno() {
   else store.put<Category>('category', { name: 'Lično', color: '#9ca3af', group: 'licno', order: 0 })
   store.put('meta', { done: true }, 'licno-1')
 }
+
+/** Jednokratno: ciljevi za 2027 (rokovi, međuciljevi kilaže, nova da/ne kartica). */
+export function ensureGoals2027() {
+  if (store.status !== 'sinhronizovano' && store.status !== 'lokalno') return
+  if (store.get('ciljevi-2027-1')) return
+  type G = { title: string; type: string; target: number; unit?: string; deadline?: string; order: number; current?: number; milestones?: { date: string; value: number }[] }
+  const goals = store.list<G>('goal')
+  for (const g of goals) {
+    if (g.data.type === 'espb')
+      store.update<G>(g.id, (d) => ({ ...d, title: d.title.replace(/\bjul\b/i, (m) => (m === m.toUpperCase() ? 'JUN' : 'jun')), deadline: '2027-06-30' }))
+    if (g.data.type === 'kg' || g.data.unit === 'kg')
+      store.update<G>(g.id, (d) => ({
+        ...d,
+        deadline: '2027-12-31',
+        milestones: [
+          { date: '2027-03-31', value: 75 },
+          { date: '2027-06-30', value: 79 },
+          { date: '2027-09-30', value: 82 },
+          { date: '2027-12-31', value: 85 },
+        ],
+      }))
+  }
+  if (!goals.some((g) => /master/i.test(g.data.title)))
+    store.put<G>('goal', { title: 'MASTER', type: 'custom', target: 1, current: 0, deadline: '2027-10-01', order: 100 })
+  store.put('meta', { done: true }, 'ciljevi-2027-1')
+}
