@@ -18,8 +18,7 @@ export default function CiljeviNavike() {
         title="Ciljevi i navike"
         right={
           <div className="flex gap-3 text-sm">
-            <a href="#/ciljevi" className="text-accent">Uredi ciljeve</a>
-            <a href="#/navike" className="text-accent">Uredi navike</a>
+            <a href="#/podesavanja" className="text-accent">Uredi ciljeve</a>
           </div>
         }
       />
@@ -33,7 +32,7 @@ export default function CiljeviNavike() {
             const col = progressColor(p.pct)
             const ms = g.data.type === 'kg' || g.data.unit === 'kg' ? nextMilestone(g.data, p.current) : null
             return (
-              <div key={g.id} role="button" title="Ciljevi" onClick={() => go('ciljevi')} className="min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3 cursor-pointer hover:border-ink-faint">
+              <div key={g.id} role="button" title="Ciljevi" onClick={() => go('podesavanja')} className="min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3 cursor-pointer hover:border-ink-faint">
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold leading-tight truncate">{title}</span>
                   <span className="text-lg font-bold tabular leading-none" style={{ color: col }}>
@@ -76,7 +75,7 @@ export default function CiljeviNavike() {
           })}
         </div>
       ) : (
-        <a href="#/ciljevi" className="text-xs text-accent mb-3 inline-block">
+        <a href="#/podesavanja" className="text-xs text-accent mb-3 inline-block">
           + Postavi ciljeve
         </a>
       )}

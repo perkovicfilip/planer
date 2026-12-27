@@ -1,3 +1,4 @@
+import Ciljevi from './Ciljevi'
 import { useRef, useState } from 'react'
 import { Download, Upload, LogOut, Plus, Pencil } from 'lucide-react'
 import { store, useKind } from '../lib/store'
@@ -73,6 +74,9 @@ export default function Podesavanja() {
   return (
     <div>
       <PageHeader title="Podešavanja" />
+      <div id="ciljevi" className="mb-6">
+        <Ciljevi embedded />
+      </div>
       <div className="lg:columns-2 gap-4">
 
       <div className="break-inside-avoid">

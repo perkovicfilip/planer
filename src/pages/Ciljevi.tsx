@@ -18,21 +18,30 @@ const TYPES: { v: GoalType; label: string; hint: string }[] = [
   { v: 'custom', label: 'Nešto drugo', hint: 'Ručno upisuješ napredak.' },
 ]
 
-export default function Ciljevi() {
+export default function Ciljevi({ embedded = false }: { embedded?: boolean }) {
   useVersion()
   const goals = useKind<GoalData>('goal').sort((a, b) => a.data.order - b.data.order)
   const [edit, setEdit] = useState<string | 'new' | null>(null)
   return (
     <div>
-      <PageHeader
-        title="Ciljevi"
-        sub="Za narednih godinu dana"
-        right={
+      {embedded ? (
+        <div className="flex items-center justify-between mb-2">
+          <div className="text-xs font-semibold uppercase tracking-wider text-ink-faint">Ciljevi</div>
           <Button variant="primary" onClick={() => setEdit('new')}>
             <Plus size={16} /> Cilj
           </Button>
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          title="Ciljevi"
+          sub="Za narednih godinu dana"
+          right={
+            <Button variant="primary" onClick={() => setEdit('new')}>
+              <Plus size={16} /> Cilj
+            </Button>
+          }
+        />
+      )}
       {goals.length === 0 && <Empty>Još nema ciljeva. Dodaj prvi — npr. „85 kg do septembra“.</Empty>}
       <div className="grid md:grid-cols-2 gap-3">
         {goals.map((g) => {
