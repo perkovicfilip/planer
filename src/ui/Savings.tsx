@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { store, useKind } from '../lib/store'
 import { fmtShort, today } from '../lib/dates'
-import { fmt } from '../lib/goals'
+import { fmt, goalProgress } from '../lib/goals'
 import type { GoalData, SavingData } from '../lib/types'
 import { Button, Field, Modal } from './kit'
 
@@ -18,7 +18,7 @@ export function Savings({ goalId, onClose }: { goalId: string | null; onClose: (
     const v = Number(amount.replace(',', '.'))
     if (!goalId || !v) return
     store.put<SavingData>('saving', { goalId, date, amount: v })
-    store.update<GoalData>(goalId, (d) => ({ ...d, current: (d.current ?? 0) + v }))
+    store.update<GoalData>(goalId, (d) => ({ ...d, current: (goalProgress(d).current ?? 0) + v, manual: true }))
     setAmount('')
   }
   const remove = (id: string, v: number) => {

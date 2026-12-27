@@ -46,7 +46,7 @@ export function goalProgress(g: GoalData): { current: number | null; pct: number
     start = 0
   } else if (g.type === 'predmeti') {
     current = espbStats().passedInApp
-  } else if (g.type === 'novac' && (hasTransactions() || getSettings().balanceStart)) {
+  } else if (g.type === 'novac' && !g.manual && (hasTransactions() || getSettings().balanceStart)) {
     current = balance()
   } else {
     current = g.current ?? 0

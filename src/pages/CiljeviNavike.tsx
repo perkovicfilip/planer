@@ -208,5 +208,5 @@ function Habits2027() {
 }
 
 function isMoney(g: GoalData) {
-  return g.type === 'custom' && /^(eur|€|evra|rsd|din)/i.test((g.unit ?? '').trim())
+  return g.type === 'novac' || /(eur|€|evra|rsd|din)/i.test(`${g.unit ?? ''} ${g.title}`)
 }

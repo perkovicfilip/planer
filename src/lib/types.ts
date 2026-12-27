@@ -184,6 +184,7 @@ export interface GoalData {
   avgTarget?: number // staro
   counter?: { label: string; start: string; best: number } // brojač dana uz cilj
   milestones?: { date: string; value: number }[] // međuciljevi (npr. kilaža po kvartalima)
+  manual?: boolean // novac: stanje se vodi ručno (uplate), ne iz Finansija
   deadline?: string
   order: number
   color?: string
