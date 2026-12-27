@@ -20,7 +20,7 @@ import {
 import { supabase, LOCAL_MODE, DEMO } from './lib/supabase'
 import { store, useSyncStatus } from './lib/store'
 import { useRoute, go, type Route } from './lib/router'
-import { ensureDefaults, ensureGoalCounters, ensureCounterStart, ensureGoalsCleanup, ensureHabits2027, ensureLicno } from './data/defaults'
+import { ensureDefaults, ensureGoalCounters, ensureCounterStart, ensureGoalsCleanup, ensureHabits2027, ensureLicno, ensureTrainingSessions } from './data/defaults'
 import { useSettings } from './lib/logic'
 import { cx } from './ui/kit'
 import Auth from './pages/Auth'
@@ -63,6 +63,7 @@ export default function App() {
         ensureGoalsCleanup()
         ensureCounterStart()
         ensureHabits2027()
+        ensureTrainingSessions()
         setReady(true)
       })
       return
@@ -83,6 +84,7 @@ export default function App() {
       ensureGoalsCleanup()
       ensureCounterStart()
       ensureHabits2027()
+      ensureTrainingSessions()
       setReady(true)
     })
     return () => store.stop()

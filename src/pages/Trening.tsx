@@ -1,359 +1,424 @@
-import { Fragment, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Trash2, ArrowUp, ArrowDown, Pencil, Check, RotateCcw, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Plus, Trash2, ArrowUp, ArrowDown, Check, Play } from 'lucide-react'
 import { store, useKind, useVersion } from '../lib/store'
-import type { ActivityData, ExerciseData, Item, LoggedSet, WorkoutData } from '../lib/types'
-import { DAYS_LONG, DAYS_SHORT, addDays, fmtLong, iso, parse, today, weekStart, MONTHS_GEN } from '../lib/dates'
-import {
-  activitiesOn,
-  dayState,
-  isChanged,
-  isDone,
-  lastSets,
-  resetDay,
-  setDayActivities,
-  setDayWorkout,
-  setSets,
-  setsFor,
-  toggleDone,
-  workoutFor,
-  listActivities,
-} from '../lib/activities'
-import { Button, Card, ColorPicker, Empty, Field, IconButton, Modal, PageHeader, cx } from '../ui/kit'
-import { distinctColor } from '../lib/colors'
+import type { ExerciseData, Item, LoggedSet, SessionData, WorkoutData } from '../lib/types'
+import { fmtLong, fmtShort, today } from '../lib/dates'
+import { GYM_PER_WEEK, chooseToday, lastLogged, nextWorkout, progressFor, saveSession, sessionOn, sessions, upperReps, weekCount } from '../lib/training'
+import { habitStats, TARGET_PCT } from '../lib/habits'
+import { Button, Card, Empty, Field, IconButton, LineChart, Modal, PageHeader, cx } from '../ui/kit'
 
 // ======================================================================
-// Trening: nedeljni raspored aktivnosti + treninzi + traka dana
+// Trening: rotacija šablona (U1 → L1 → U2 → L2…), brz ili beležen trening,
+// istorija i napredak po vežbi.
 // ======================================================================
 
 export default function Trening() {
   useVersion()
-  const acts = useKind<ActivityData>('activity').sort((a, b) => a.data.order - b.data.order)
-  const [week, setWeek] = useState(weekStart(today()))
-  const [openDay, setOpenDay] = useState<{ date: string; actId: string } | null>(null)
-  const [showSchedule, setShowSchedule] = useState(false)
-  const [showWorkouts, setShowWorkouts] = useState(false)
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i))
-  const end = addDays(week, 6)
-  const label = (() => {
-    const a = parse(week)
-    const b = parse(end)
-    return a.getMonth() === b.getMonth()
-      ? `${a.getDate()}–${b.getDate()}. ${MONTHS_GEN[a.getMonth()]}`
-      : `${a.getDate()}. ${MONTHS_GEN[a.getMonth()]} – ${b.getDate()}. ${MONTHS_GEN[b.getMonth()]}`
-  })()
+  const ws = useKind<WorkoutData>('workout').sort((a, b) => a.data.order - b.data.order)
+  const exercises = useKind<ExerciseData>('exercise')
+  const exName = (id: string) => exercises.find((e) => e.id === id)?.data.name ?? '?'
+  const next = nextWorkout()
+  const date = today()
+  const doneToday = sessionOn(date)
+  const [editing, setEditing] = useState(false)
+  const [logging, setLogging] = useState<string | null>(null) // workoutId
+  const [detail, setDetail] = useState<Item<SessionData> | null>(null)
+  const gym = habitStats().find((s) => s.key === 'gym')
+  const week = weekCount(date)
 
-  const addForDay = (date: string, actId: string) => {
-    const current = activitiesOn(date).map((a) => a.id)
-    // zadrži redosled kolona
-    const order = acts.map((a) => a.id).filter((id) => id === actId || current.includes(id))
-    setDayActivities(date, order)
-  }
+  // nastavi započet trening posle osvežavanja
+  useEffect(() => {
+    try {
+      const d = JSON.parse(localStorage.getItem('planer:trening-u-toku') || 'null')
+      if (d && d.date === today()) setLogging(d.workoutId)
+    } catch {
+      /* nije bitno */
+    }
+  }, [])
 
   return (
     <div className="md:flex md:flex-col md:flex-1 md:min-h-0">
       <PageHeader
         title="Trening"
         right={
-          <>
-            <Button onClick={() => setShowWorkouts(true)}>Moji treninzi</Button>
-            <Button onClick={() => setShowSchedule(true)}>Podesi raspored</Button>
-          </>
+          <Button className="hidden md:inline-flex" onClick={() => setEditing(true)}>
+            Moji treninzi
+          </Button>
         }
       />
 
-      <div className="flex items-center gap-1 mb-2">
-        <IconButton title="Prethodna nedelja" onClick={() => setWeek(addDays(week, -7))}>
-          <ChevronLeft size={18} />
-        </IconButton>
-        <span className="text-sm font-semibold min-w-[160px] text-center">{label}</span>
-        <IconButton title="Sledeća nedelja" onClick={() => setWeek(addDays(week, 7))}>
-          <ChevronRight size={18} />
-        </IconButton>
-        {week !== weekStart(today()) && (
-          <Button variant="ghost" onClick={() => setWeek(weekStart(today()))}>
-            Ova nedelja
-          </Button>
-        )}
-      </div>
-
-      <div className="md:flex-1 md:min-h-0 overflow-auto">
-        {acts.length === 0 ? (
-          <Card>
-            <Empty>Nema aktivnosti — klikni „Podesi raspored“ i dodaj ih.</Empty>
-          </Card>
-        ) : (
-          <div
-            className="grid gap-1.5 min-w-[560px]"
-            style={{ gridTemplateColumns: `minmax(90px, 120px) repeat(${acts.length}, minmax(100px, 1fr))` }}
-          >
-            {/* zaglavlje */}
-            <div />
-            {acts.map((a) => (
-              <div key={a.id} className="flex items-center justify-center gap-1.5 py-1 font-semibold text-sm">
-                <span className="w-2.5 h-2.5 rounded-full" style={{ background: a.data.color }} />
-                <span className="truncate">{a.data.name}</span>
+      <div className="grid md:grid-cols-[1fr_300px] gap-4 mb-4">
+        {/* Sledeći trening */}
+        <Card className="p-4">
+          {ws.length === 0 ? (
+            <Empty>Napravi šablone (npr. Upper 1, Lower 1, Upper 2, Lower 2) u „Moji treninzi“.</Empty>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <div className="text-xs uppercase tracking-wide text-ink-faint font-semibold">Sledeći trening</div>
+                  <div className="text-2xl font-bold">{next?.data.name}</div>
+                </div>
+                <select
+                  className="text-sm py-1"
+                  value={next?.id ?? ''}
+                  onChange={(e) => chooseToday(e.target.value)}
+                  title="Promeni trening za danas"
+                >
+                  {ws.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      Promeni: {w.data.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-            ))}
-
-            {/* redovi = dani */}
-            {days.map((d, i) => {
-              const scheduled = new Set(activitiesOn(d).map((a) => a.id))
-              const isToday = d === today()
-              const past = d < today()
-              return (
-                <Fragment key={d}>
-                  <div className={cx('flex flex-col justify-center px-2 rounded-lg', isToday && 'bg-accent-soft')}>
-                    <span className={cx('font-semibold', isToday && 'text-accent')}>{DAYS_LONG[i]}</span>
-                    <span className="text-xs text-ink-faint">
-                      {parse(d).getDate()}. {MONTHS_GEN[parse(d).getMonth()]}
-                      {isChanged(d) && (
-                        <button onClick={() => resetDay(d)} className="ml-1 text-accent" title="Vrati podrazumevani raspored za ovaj dan">
-                          · vrati
-                        </button>
-                      )}
+              {doneToday && (
+                <div className="mt-2 text-sm text-emerald-600 font-semibold">
+                  ✓ Danas urađeno: {doneToday.data.workoutId ? store.get<WorkoutData>(doneToday.data.workoutId)?.data.name : 'trening'} ({doneToday.data.mode === 'logged' ? 'beleženo' : 'brzo'})
+                </div>
+              )}
+              <ul className="hidden md:block text-sm text-ink-soft mt-3 space-y-0.5">
+                {next?.data.exercises.map((e, i) => (
+                  <li key={i} className="flex justify-between max-w-md">
+                    <span>{exName(e.exerciseId)}</span>
+                    <span className="tabular text-ink-faint">
+                      {e.sets} × {e.reps}
                     </span>
-                  </div>
-                  {acts.map((a) => {
-                    if (!scheduled.has(a.id))
-                      return (
-                        <button
-                          key={a.id}
-                          onClick={() => addForDay(d, a.id)}
-                          title="Nije predviđeno — klikni da dodaš samo za ovaj dan"
-                          className="group h-14 rounded-xl border border-dashed border-line grid place-items-center text-ink-faint/60 hover:text-accent hover:border-accent"
-                        >
-                          <span className="text-xl leading-none group-hover:hidden">×</span>
-                          <span className="text-xs hidden group-hover:inline">+ dodaj</span>
-                        </button>
-                      )
-                    const done = isDone(d, a.id)
-                    const w = workoutFor(d, a)
-                    return (
-                      <div
-                        key={a.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => toggleDone(d, a.id)}
-                        onKeyDown={(e) => e.key === 'Enter' && toggleDone(d, a.id)}
-                        className={cx(
-                          'group relative h-14 rounded-xl border-2 flex flex-col items-center justify-center cursor-pointer select-none transition active:scale-[0.98]',
-                          done ? 'meal-done' : past ? 'meal-todo' : 'border-line bg-paper-raised hover:border-ink-faint',
-                        )}
-                        title={done ? 'Urađeno — klikni da poništiš' : 'Klikni kad uradiš'}
-                      >
-                        <span className="text-sm font-semibold">{done ? '✓' : ''}</span>
-                        {w && <span className="text-xs text-ink-soft truncate max-w-full px-1">{w.data.name}</span>}
-                        <button
-                          aria-label="Detalji"
-                          title="Detalji (vežbe, serije, izmena za ovaj dan)"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setOpenDay({ date: d, actId: a.id })
-                          }}
-                          className="absolute top-1 right-1 w-6 h-6 grid place-items-center rounded-md text-ink-faint opacity-0 group-hover:opacity-100 hover:bg-black/5"
-                        >
-                          <Pencil size={12} />
-                        </button>
-                      </div>
-                    )
-                  })}
-                </Fragment>
-              )
-            })}
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2 mt-4">
+                <Button
+                  className="py-2.5 px-4"
+                  onClick={() => next && saveSession({ date, workoutId: next.id, mode: 'quick' })}
+                  disabled={!next}
+                >
+                  <Check size={16} /> Uradio (brzo)
+                </Button>
+                <Button variant="primary" className="py-2.5 px-4" onClick={() => next && setLogging(next.id)} disabled={!next}>
+                  <Play size={16} /> Započni i beleži
+                </Button>
+              </div>
+            </>
+          )}
+        </Card>
+
+        {/* Kvota */}
+        <Card className="p-4">
+          <div className="text-xs uppercase tracking-wide text-ink-faint font-semibold">Ova nedelja</div>
+          <div className={cx('text-3xl font-bold tabular', week >= GYM_PER_WEEK && 'text-emerald-600')}>
+            {week}/{GYM_PER_WEEK}
           </div>
-        )}
+          <div className="text-xs uppercase tracking-wide text-ink-faint font-semibold mt-3">2027</div>
+          {gym && gym.started ? (
+            <div className="tabular">
+              <span className={cx('text-xl font-bold', gym.pct !== null && gym.pct >= TARGET_PCT && 'text-emerald-600')}>
+                {gym.pct === null ? '—' : `${gym.pct}%`}
+              </span>
+              <span className="text-sm text-ink-faint">
+                {' '}
+                ({gym.done}/{gym.planned}) · cilj ≥{TARGET_PCT}%
+              </span>
+              <div className="text-xs text-ink-faint">
+                godišnje {gym.year.done} od {gym.year.planned} (min. {gym.year.min})
+              </div>
+            </div>
+          ) : (
+            <div className="text-sm text-ink-faint">računa se od 1.1.2027</div>
+          )}
+        </Card>
       </div>
 
-      <ActivityStrip />
+      {/* Istorija + napredak (laptop) */}
+      <div className="hidden md:grid md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
+        <History onOpen={setDetail} />
+        <Progress />
+      </div>
 
-      <DayActivityModal key={openDay ? openDay.date + openDay.actId : 'none'} target={openDay} onClose={() => setOpenDay(null)} />
-      <Modal open={showSchedule} onClose={() => setShowSchedule(false)} wide tall={false} title="Nedeljni raspored po danima">
-        <ActivitiesCard />
-      </Modal>
-      <Modal open={showWorkouts} onClose={() => setShowWorkouts(false)} wide tall={false} title="Moji treninzi">
+      <Modal open={editing} onClose={() => setEditing(false)} title="Moji treninzi" wide>
         <WorkoutsCard />
       </Modal>
+      <LogSession workoutId={logging} onClose={() => setLogging(null)} />
+      <SessionDetail item={detail} onClose={() => setDetail(null)} />
     </div>
   )
 }
 
-// ---------------- Aktivnosti i njihovi dani ----------------
+// ---------------- Istorija ----------------
 
-function ActivitiesCard() {
-  const acts = useKind<ActivityData>('activity').sort((a, b) => a.data.order - b.data.order)
-  const workouts = useKind<WorkoutData>('workout').sort((a, b) => a.data.order - b.data.order)
-  const [edit, setEdit] = useState<Item<ActivityData> | 'new' | null>(null)
-  const toggleDay = (a: Item<ActivityData>, d: number) =>
-    store.update<ActivityData>(a.id, (x) => ({
-      ...x,
-      days: x.days.includes(d) ? x.days.filter((y) => y !== d) : [...x.days, d].sort(),
-    }))
+function History({ onOpen }: { onOpen: (s: Item<SessionData>) => void }) {
+  const list = sessions()
   return (
-    <div>
-
-      {acts.length === 0 && <Empty>Dodaj prvu aktivnost — npr. teretana, plivanje, trčanje.</Empty>}
-      <div className="space-y-3">
-        {acts.map((a) => (
-          <div key={a.id}>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-3 h-3 rounded-full" style={{ background: a.data.color }} />
-              <span className="font-medium flex-1">{a.data.name}</span>
-              <IconButton title="Izmeni" onClick={() => setEdit(a)} className="w-7 h-7">
-                <Pencil size={13} />
-              </IconButton>
-            </div>
-            <div className="grid grid-cols-7 gap-1">
-              {DAYS_SHORT.map((n, d) => {
-                const on = a.data.days.includes(d)
-                const wid = a.data.dayWorkouts?.[String(d)]
-                return (
-                  <div key={d} className="flex flex-col gap-0.5">
-                    <button
-                      onClick={() => toggleDay(a, d)}
-                      className={cx('py-1 rounded-md text-xs font-medium border transition', on ? 'text-white border-transparent' : 'border-line text-ink-faint hover:bg-paper-sunk')}
-                      style={on ? { background: a.data.color } : undefined}
-                    >
-                      {n}
-                    </button>
-                    {on && workouts.length > 0 && (a.data.usesWorkouts || !!a.data.dayWorkouts?.[String(d)]) && (
-                      <select
-                        className="text-[0.7rem] px-0.5 py-0.5 rounded-md"
-                        value={wid ?? ''}
-                        title="Trening za ovaj dan"
-                        onChange={(e) =>
-                          store.update<ActivityData>(a.id, (x) => {
-                            const dw = { ...(x.dayWorkouts ?? {}) }
-                            if (e.target.value) dw[String(d)] = e.target.value
-                            else delete dw[String(d)]
-                            return { ...x, dayWorkouts: dw }
-                          })
-                        }
-                      >
-                        <option value="">—</option>
-                        {workouts.map((w) => (
-                          <option key={w.id} value={w.id}>
-                            {w.data.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        ))}
+    <Card className="flex flex-col min-h-0">
+      <div className="px-4 pt-3 pb-1 font-semibold">Istorija</div>
+      <div className="px-4 pb-3 md:overflow-y-auto md:min-h-0">
+        {list.length === 0 ? (
+          <Empty>Još nema treninga.</Empty>
+        ) : (
+          <ul className="divide-y divide-line">
+            {list.map((s) => {
+              const w = s.data.workoutId ? store.get<WorkoutData>(s.data.workoutId) : undefined
+              return (
+                <li key={s.id}>
+                  <button onClick={() => onOpen(s)} className="w-full flex items-center gap-3 py-2 text-left hover:bg-paper-sunk/50 rounded">
+                    <span className="text-sm text-ink-soft w-32 shrink-0">{fmtShort(s.data.date)}</span>
+                    <span className="flex-1 font-medium truncate">{w?.data.name ?? 'Trening'}</span>
+                    <span className={cx('text-xs px-2 py-0.5 rounded-full', s.data.mode === 'logged' ? 'bg-accent/15 text-accent' : 'bg-paper-sunk text-ink-faint')}>
+                      {s.data.mode === 'logged' ? 'beleženo' : 'brzo'}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
-      <Button variant="primary" className="mt-4" onClick={() => setEdit('new')}>
-        <Plus size={15} /> Aktivnost
-      </Button>
-      <ActivityEditor item={edit} count={acts.length} onClose={() => setEdit(null)} />
-    </div>
+    </Card>
   )
 }
 
-function ActivityEditor({ item, count, onClose }: { item: Item<ActivityData> | 'new' | null; count: number; onClose: () => void }) {
-  const existing = item && item !== 'new' ? item : undefined
-  const blank = (): ActivityData => ({ name: '', color: distinctColor(listActivities().map((a) => a.data.color)), days: [], order: count + 1 })
-  const [d, setD] = useState<ActivityData>(blank())
-  const [last, setLast] = useState<typeof item>(null)
-  if (item !== last) {
-    setLast(item)
-    setD(existing?.data ?? blank())
-  }
-  const toggle = (x: number) => setD({ ...d, days: d.days.includes(x) ? d.days.filter((y) => y !== x) : [...d.days, x].sort() })
+function SessionDetail({ item, onClose }: { item: Item<SessionData> | null; onClose: () => void }) {
+  const exercises = useKind<ExerciseData>('exercise')
+  const exName = (id: string) => exercises.find((e) => e.id === id)?.data.name ?? '?'
+  if (!item) return null
+  const w = item.data.workoutId ? store.get<WorkoutData>(item.data.workoutId) : undefined
+  const byEx = new Map<string, LoggedSet[]>()
+  for (const s of item.data.sets ?? []) byEx.set(s.exerciseId, [...(byEx.get(s.exerciseId) ?? []), s])
   return (
     <Modal
-      open={!!item}
+      open
       onClose={onClose}
-      title={existing ? 'Izmeni aktivnost' : 'Nova aktivnost'}
+      title={`${w?.data.name ?? 'Trening'} · ${fmtLong(item.data.date)}`}
       footer={
-        <>
-          {existing && (
-            <Button
-              variant="ghost"
-              className="mr-auto text-rose-600"
-              onClick={() => {
-                store.remove(existing.id)
-                onClose()
-              }}
-            >
-              <Trash2 size={15} /> Obriši
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            disabled={!d.name.trim()}
-            onClick={() => {
-              const data = { ...d, name: d.name.trim() }
-              if (existing) store.update<ActivityData>(existing.id, () => data)
-              else store.put<ActivityData>('activity', data)
+        <Button
+          variant="ghost"
+          className="mr-auto text-rose-600"
+          onClick={() => {
+            if (confirm('Obrisati ovaj trening iz istorije?')) {
+              store.remove(item.id)
               onClose()
-            }}
-          >
-            Sačuvaj
-          </Button>
-        </>
+            }
+          }}
+        >
+          <Trash2 size={15} /> Obriši
+        </Button>
       }
     >
-      <Field label="Naziv">
-        <input autoFocus className="w-full" placeholder="npr. Teretana, Plivanje, Trčanje, Bicikl…" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
-      </Field>
-      <Field label="Dani u nedelji">
-        <div className="grid grid-cols-7 gap-1">
-          {DAYS_SHORT.map((n, x) => (
-            <button
-              key={x}
-              type="button"
-              onClick={() => toggle(x)}
-              className={cx('py-2 rounded-lg text-sm border', d.days.includes(x) ? 'text-white border-transparent' : 'border-line text-ink-soft')}
-              style={d.days.includes(x) ? { background: d.color } : undefined}
-            >
-              {n}
-            </button>
+      {item.data.mode === 'quick' ? (
+        <p className="text-ink-soft">Brzo zabeležen trening, bez serija.</p>
+      ) : (
+        <div className="space-y-3">
+          {[...byEx.entries()].map(([id, sets]) => (
+            <div key={id}>
+              <div className="font-semibold">{exName(id)}</div>
+              <div className="text-sm text-ink-soft tabular">{sets.map((s) => `${s.kg ?? '–'} kg × ${s.reps ?? '–'}`).join(', ')}</div>
+            </div>
           ))}
         </div>
-        <button type="button" className="text-xs text-accent mt-1.5" onClick={() => setD({ ...d, days: [0, 1, 2, 3, 4, 5, 6] })}>
-          Svaki dan
-        </button>
-      </Field>
-      <label className="flex items-center gap-2 text-sm mb-3">
-        <input type="checkbox" checked={!!d.usesWorkouts} onChange={(e) => setD({ ...d, usesWorkouts: e.target.checked })} />
-        Ima treninge sa vežbama (npr. teretana — Push, Pull, Legs)
-      </label>
-      <Field label="Boja">
-        <ColorPicker value={d.color} onChange={(c) => setD({ ...d, color: c })} />
-      </Field>
+      )}
     </Modal>
   )
 }
 
-// ---------------- Treninzi (Push, Pull, Legs…) ----------------
+// ---------------- Napredak ----------------
+
+function Progress() {
+  const exercises = useKind<ExerciseData>('exercise').sort((a, b) => a.data.name.localeCompare(b.data.name))
+  const [ex, setEx] = useState('')
+  const sel = ex || exercises[0]?.id || ''
+  const pts = sel ? progressFor(sel) : []
+  return (
+    <Card className="p-4 flex flex-col min-h-0">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="font-semibold">Napredak</span>
+        <select className="text-sm py-1 max-w-[60%]" value={sel} onChange={(e) => setEx(e.target.value)}>
+          {exercises.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.data.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="text-xs text-ink-faint mb-2">Najveća težina po beleženom treningu</div>
+      <LineChart points={pts.map((p) => ({ x: fmtShort(p.x), y: p.y }))} unit=" kg" height={180} />
+    </Card>
+  )
+}
+
+// ---------------- Beleženje treninga ----------------
+
+type Draft = { date: string; workoutId: string; sets: Record<number, { kg: string; reps: string }[]> }
+
+function LogSession({ workoutId, onClose }: { workoutId: string | null; onClose: () => void }) {
+  const w = workoutId ? store.get<WorkoutData>(workoutId) : undefined
+  const exercises = useKind<ExerciseData>('exercise')
+  const exName = (id: string) => exercises.find((e) => e.id === id)?.data.name ?? '?'
+  const [draft, setDraft] = useState<Draft | null>(null)
+
+  useEffect(() => {
+    if (!w) {
+      setDraft(null)
+      return
+    }
+    let saved: Draft | null = null
+    try {
+      saved = JSON.parse(localStorage.getItem('planer:trening-u-toku') || 'null')
+    } catch {
+      saved = null
+    }
+    if (saved && saved.workoutId === w.id && saved.date === today()) setDraft(saved)
+    else
+      setDraft({
+        date: today(),
+        workoutId: w.id,
+        sets: Object.fromEntries(w.data.exercises.map((e, i) => [i, Array.from({ length: e.sets }, () => ({ kg: '', reps: '' }))])),
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workoutId])
+
+  useEffect(() => {
+    if (!draft) return
+    try {
+      localStorage.setItem('planer:trening-u-toku', JSON.stringify(draft))
+    } catch {
+      /* nije bitno */
+    }
+  }, [draft])
+
+  if (!w || !draft) return null
+
+  const setCell = (i: number, j: number, k: 'kg' | 'reps', v: string) =>
+    setDraft((d) => d && { ...d, sets: { ...d.sets, [i]: d.sets[i].map((s, jj) => (jj === j ? { ...s, [k]: v } : s)) } })
+  const sameAsLast = (i: number, exId: string) => {
+    const last = lastLogged(exId)
+    if (!last.length) return
+    setDraft((d) => d && { ...d, sets: { ...d.sets, [i]: d.sets[i].map((s, j) => { const l = last[Math.min(j, last.length - 1)]; return { kg: l.kg === null ? '' : String(l.kg), reps: l.reps === null ? '' : String(l.reps) } }) } })
+  }
+  const clearDraft = () => {
+    try {
+      localStorage.removeItem('planer:trening-u-toku')
+    } catch {
+      /* nije bitno */
+    }
+  }
+  const finish = () => {
+    const sets: LoggedSet[] = []
+    w.data.exercises.forEach((e, i) => {
+      for (const s of draft.sets[i] ?? []) {
+        const kg = s.kg.trim() === '' ? null : Number(s.kg.replace(',', '.'))
+        const reps = s.reps.trim() === '' ? null : Number(s.reps)
+        if (kg !== null || reps !== null) sets.push({ exerciseId: e.exerciseId, kg, reps })
+      }
+    })
+    saveSession({ date: draft.date, workoutId: w.id, mode: 'logged', sets })
+    clearDraft()
+    onClose()
+  }
+  const cancel = () => {
+    if (!confirm('Prekinuti trening bez čuvanja?')) return
+    clearDraft()
+    onClose()
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={w.data.name}
+      wide
+      tall
+      footer={
+        <>
+          <Button variant="ghost" className="mr-auto" onClick={cancel}>
+            Prekini
+          </Button>
+          <Button variant="primary" className="py-2.5 px-5" onClick={finish}>
+            <Check size={16} /> Završi trening
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        {w.data.exercises.map((e, i) => {
+          const last = lastLogged(e.exerciseId)
+          const top = upperReps(e.reps)
+          const rows = draft.sets[i] ?? []
+          const allTop = top !== null && rows.length > 0 && rows.every((r) => Number(r.reps) >= top)
+          return (
+            <div key={i} className="border-b border-line pb-4 last:border-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="font-semibold text-lg">{exName(e.exerciseId)}</div>
+                <div className="text-sm text-ink-faint tabular">
+                  {e.sets} × {e.reps}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft mt-0.5">
+                <span>Prošli put: {last.length ? last.map((s) => `${s.kg ?? '–'} kg × ${s.reps ?? '–'}`).join(', ') : '—'}</span>
+                {last.length > 0 && (
+                  <button className="text-accent text-sm" onClick={() => sameAsLast(i, e.exerciseId)}>
+                    Isto kao prošli put
+                  </button>
+                )}
+              </div>
+              <div className="mt-2 space-y-1.5">
+                {rows.map((r, j) => (
+                  <div key={j} className="flex items-center gap-2">
+                    <span className="w-6 text-sm text-ink-faint tabular">{j + 1}.</span>
+                    <input inputMode="decimal" className="w-24 tabular" placeholder="kg" value={r.kg} onChange={(ev) => setCell(i, j, 'kg', ev.target.value)} />
+                    <span className="text-ink-faint">×</span>
+                    <input inputMode="numeric" className="w-20 tabular" placeholder="pon." value={r.reps} onChange={(ev) => setCell(i, j, 'reps', ev.target.value)} />
+                  </div>
+                ))}
+              </div>
+              {allTop && <div className="mt-2 text-sm font-semibold text-emerald-600">Sledeći put dodaj težinu ↑</div>}
+            </div>
+          )
+        })}
+      </div>
+    </Modal>
+  )
+}
+
+// ---------------- Šabloni ----------------
 
 function WorkoutsCard() {
-  const workouts = useKind<WorkoutData>('workout').sort((a, b) => a.data.order - b.data.order)
+  const ws = useKind<WorkoutData>('workout').sort((a, b) => a.data.order - b.data.order)
   const exercises = useKind<ExerciseData>('exercise')
   const exName = (id: string) => exercises.find((e) => e.id === id)?.data.name ?? '?'
   const [edit, setEdit] = useState<string | 'new' | null>(null)
+  const move = (i: number, dir: number) => {
+    const j = i + dir
+    if (j < 0 || j >= ws.length) return
+    store.update<WorkoutData>(ws[i].id, (d) => ({ ...d, order: ws[j].data.order }))
+    store.update<WorkoutData>(ws[j].id, (d) => ({ ...d, order: ws[i].data.order }))
+  }
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <div>
-          <div className="font-semibold">Moji treninzi</div>
-          <div className="text-xs text-ink-faint">Vežbe, serije i ponavljanja. Dodeli ih danima levo.</div>
-        </div>
+        <div className="text-sm text-ink-faint">Redosled = rotacija (prvi → drugi → … → opet prvi).</div>
         <Button variant="primary" onClick={() => setEdit('new')}>
           <Plus size={15} /> Trening
         </Button>
       </div>
-      {workouts.length === 0 && <Empty>Napravi npr. „Push“, „Pull“, „Legs“.</Empty>}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-        {workouts.map((w) => (
-          <button key={w.id} onClick={() => setEdit(w.id)} className="text-left rounded-lg border border-line p-2.5 hover:border-ink-faint">
-            <div className="font-medium mb-1">{w.data.name}</div>
+      {ws.length === 0 && <Empty>Napravi npr. Upper 1, Lower 1, Upper 2, Lower 2.</Empty>}
+      <div className="grid sm:grid-cols-2 gap-2">
+        {ws.map((w, i) => (
+          <div key={w.id} className="rounded-lg border border-line p-2.5">
+            <div className="flex items-center gap-1 mb-1">
+              <span className="text-xs text-ink-faint tabular w-5">{i + 1}.</span>
+              <button className="font-medium flex-1 text-left hover:underline" onClick={() => setEdit(w.id)}>
+                {w.data.name}
+              </button>
+              <IconButton title="Gore" onClick={() => move(i, -1)} className="w-6 h-6">
+                <ArrowUp size={13} />
+              </IconButton>
+              <IconButton title="Dole" onClick={() => move(i, 1)} className="w-6 h-6">
+                <ArrowDown size={13} />
+              </IconButton>
+            </div>
             <ul className="text-xs text-ink-soft space-y-0.5">
-              {w.data.exercises.map((e, i) => (
-                <li key={i} className="flex justify-between gap-2">
+              {w.data.exercises.map((e, k) => (
+                <li key={k} className="flex justify-between gap-2">
                   <span className="truncate">{exName(e.exerciseId)}</span>
                   <span className="tabular text-ink-faint shrink-0">
                     {e.sets}×{e.reps}
@@ -362,251 +427,10 @@ function WorkoutsCard() {
               ))}
               {w.data.exercises.length === 0 && <li className="text-ink-faint">bez vežbi</li>}
             </ul>
-          </button>
+          </div>
         ))}
       </div>
-      <WorkoutEditor id={edit} onClose={() => setEdit(null)} count={workouts.length} />
-    </div>
-  )
-}
-
-// ---------------- Jedan dan / jedna aktivnost ----------------
-
-function DayActivityModal({ target, onClose }: { target: { date: string; actId: string } | null; onClose: () => void }) {
-  useVersion()
-  const exercises = useKind<ExerciseData>('exercise')
-  const workouts = useKind<WorkoutData>('workout').sort((a, b) => a.data.order - b.data.order)
-  const [picking, setPicking] = useState(false)
-  if (!target) return null
-  const act = store.get<ActivityData>(target.actId)
-  if (!act) return null
-  const { date } = target
-  const w = workoutFor(date, act)
-  const sets = setsFor(date, act.id)
-  const done = isDone(date, act.id)
-  const exName = (id: string) => exercises.find((e) => e.id === id)?.data.name ?? 'Vežba'
-  const order: string[] = []
-  for (const e of w?.data.exercises ?? []) order.push(e.exerciseId)
-  for (const s of sets) if (!order.includes(s.exerciseId)) order.push(s.exerciseId)
-
-  const addSet = (exId: string) => {
-    const mine = sets.filter((s) => s.exerciseId === exId)
-    const prev = lastSets(exId, date)
-    const tpl = mine[mine.length - 1] ?? prev[mine.length] ?? prev[prev.length - 1]
-    setSets(date, act.id, [...sets, { exerciseId: exId, kg: tpl?.kg ?? null, reps: tpl?.reps ?? null }])
-  }
-  const upd = (i: number, patch: Partial<LoggedSet>) => setSets(date, act.id, sets.map((s, j) => (j === i ? { ...s, ...patch } : s)))
-  const del = (i: number) => setSets(date, act.id, sets.filter((_, j) => j !== i))
-  const removeFromDay = () => {
-    setDayActivities(
-      date,
-      activitiesOn(date)
-        .map((a) => a.id)
-        .filter((id) => id !== act.id),
-    )
-    onClose()
-  }
-
-  return (
-    <Modal open onClose={onClose} wide={order.length > 0} tall={false} title={`${act.data.name} · ${fmtLong(date)}`}>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <Button variant={done ? 'soft' : 'primary'} onClick={() => toggleDone(date, act.id)}>
-          <Check size={16} /> {done ? 'Urađeno ✓ (poništi)' : 'Označi kao urađeno'}
-        </Button>
-        {workouts.length > 0 && (act.data.usesWorkouts || w) && (
-          <select className="text-sm" value={w?.id ?? ''} onChange={(e) => setDayWorkout(date, act.id, e.target.value || undefined)}>
-            <option value="">Bez treninga</option>
-            {workouts.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.data.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <Button variant="ghost" className="ml-auto text-rose-600" onClick={removeFromDay}>
-          <X size={15} /> Skloni samo za ovaj dan
-        </Button>
-      </div>
-
-      {order.length > 0 && (
-        <div className="grid md:grid-cols-2 gap-2">
-          {order.map((exId) => {
-            const target2 = w?.data.exercises.find((e) => e.exerciseId === exId)
-            const mine = sets.map((s, i) => ({ s, i })).filter((x) => x.s.exerciseId === exId)
-            const prev = lastSets(exId, date)
-            return (
-              <div key={exId} className="rounded-lg border border-line p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-sm">{exName(exId)}</span>
-                  <span className="flex items-center gap-1.5 shrink-0">
-                    {target2 && (
-                      <span className="text-xs text-ink-faint tabular">
-                        {target2.sets}×{target2.reps}
-                      </span>
-                    )}
-                    <Button variant="soft" className="py-0.5 px-2 text-xs" onClick={() => addSet(exId)}>
-                      <Plus size={13} /> Serija
-                    </Button>
-                  </span>
-                </div>
-                {prev.length > 0 && <div className="text-xs text-ink-faint">Prošli put: {prev.map((s) => `${s.kg ?? '—'}×${s.reps ?? '—'}`).join(', ')}</div>}
-                {mine.length > 0 && (
-                  <div className="mt-1.5 space-y-1">
-                    {mine.map(({ s, i }, n) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <span className="w-5 text-xs text-ink-faint tabular">{n + 1}.</span>
-                        <NumInput value={s.kg} onCommit={(v) => upd(i, { kg: v })} suffix="kg" />
-                        <span className="text-ink-faint">×</span>
-                        <NumInput value={s.reps} onCommit={(v) => upd(i, { reps: v })} suffix="pon" />
-                        <IconButton title="Ukloni seriju" onClick={() => del(i)} className="ml-auto w-7 h-7">
-                          <Trash2 size={13} />
-                        </IconButton>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
-      {(act.data.usesWorkouts || w || order.length > 0) && (
-        <Button className="mt-3" onClick={() => setPicking(true)}>
-          <Plus size={15} /> Dodaj vežbu
-        </Button>
-      )}
-      {!act.data.usesWorkouts && !w && order.length === 0 && <div className="text-sm text-ink-faint">Samo štikliraj kad završiš.</div>}
-      <ExercisePicker
-        open={picking}
-        onClose={() => setPicking(false)}
-        onPick={(id) => {
-          setSets(date, act.id, [...sets, { exerciseId: id, kg: null, reps: null }])
-          setPicking(false)
-        }}
-      />
-    </Modal>
-  )
-}
-
-function AddToDayModal({ date, onClose }: { date: string | null; onClose: () => void }) {
-  useVersion()
-  if (!date) return null
-  const all = listActivities()
-  const current = activitiesOn(date).map((a) => a.id)
-  const free = all.filter((a) => !current.includes(a.id))
-  return (
-    <Modal open onClose={onClose} title={`Dodaj za ${fmtLong(date)}`}>
-      <p className="text-sm text-ink-soft mb-3">Menja raspored samo za ovaj dan. Ostale nedelje ostaju iste.</p>
-      {free.length === 0 ? (
-        <Empty>Sve aktivnosti su već tog dana.</Empty>
-      ) : (
-        <div className="grid grid-cols-2 gap-2">
-          {free.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => {
-                setDayActivities(date, [...current, a.id])
-                onClose()
-              }}
-              className="flex items-center gap-2 rounded-lg border-2 px-3 py-2 text-left hover:bg-paper-sunk"
-              style={{ borderColor: a.data.color }}
-            >
-              <span className="w-3 h-3 rounded-full" style={{ background: a.data.color }} />
-              <span className="font-medium">{a.data.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </Modal>
-  )
-}
-
-// ---------------- Traka poslednjih 60 dana ----------------
-
-function ActivityStrip() {
-  useVersion()
-  const DAYS = 60
-  const end = today()
-  const start = addDays(end, -(DAYS - 1))
-  const first = store
-    .list<{ date: string; done: string[] }>('actday')
-    .filter((d) => d.data.done?.length)
-    .map((d) => d.data.date)
-    .sort()[0]
-  const from = first ?? end
-  const days = Array.from({ length: DAYS }, (_, i) => addDays(start, i))
-  const states = days.map((d) => (d < from ? 'before' : dayState(d, end)))
-  const tracked = days.filter((d, i) => d >= from && d < end && states[i] !== 'none')
-  const okCount = days.filter((d, i) => d >= from && d < end && states[i] === 'done').length
-  let streakN = 0
-  for (let i = days.length - 1; i >= 0; i--) {
-    const st = states[i]
-    if (days[i] === end && st !== 'done') continue
-    if (st === 'done') streakN++
-    else if (st === 'none') continue
-    else break
-  }
-  return (
-    <div className="mt-3 pt-3 border-t border-line">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5 text-sm">
-        <span className="font-semibold">Poslednjih {DAYS} dana</span>
-        <span className="text-ink-soft">
-          Sve urađeno <b className="text-emerald-600">{okCount}</b> od {tracked.length} dana · niz <b>{streakN}</b>
-        </span>
-      </div>
-      <div className="flex h-8 rounded-lg overflow-hidden border border-line">
-        {days.map((d, i) => {
-          const st = states[i]
-          const bg = st === 'done' ? '#16a34a' : st === 'missed' ? '#e11d48' : 'rgb(var(--paper-sunk))'
-          const acts = activitiesOn(d)
-          return (
-            <div
-              key={d}
-              title={`${fmtLong(d)}: ${acts.length ? acts.map((a) => (isDone(d, a.id) ? '✓ ' : '✗ ') + a.data.name).join(', ') : 'odmor'}`}
-              className="flex-1 border-r border-black/10 last:border-r-0"
-              style={{ background: bg }}
-            />
-          )
-        })}
-      </div>
-      <div className="flex justify-between text-xs text-ink-faint mt-1">
-        <span>{iso(parse(start)) && `${parse(start).getDate()}. ${MONTHS_GEN[parse(start).getMonth()]}`}</span>
-        <span className="flex gap-3">
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#16a34a]" /> sve urađeno
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#e11d48]" /> nešto propušteno
-          </span>
-        </span>
-        <span>danas</span>
-      </div>
-    </div>
-  )
-}
-
-// ---------------- Pomoćne komponente ----------------
-
-function NumInput({ value, onCommit, suffix }: { value: number | null; onCommit: (v: number | null) => void; suffix: string }) {
-  const [v, setV] = useState(value === null ? '' : String(value))
-  const [last, setLast] = useState(value)
-  if (value !== last) {
-    setLast(value)
-    setV(value === null ? '' : String(value))
-  }
-  return (
-    <div className="relative">
-      <input
-        inputMode="decimal"
-        className="w-24 pr-9 tabular"
-        value={v}
-        onChange={(e) => setV(e.target.value)}
-        onBlur={() => {
-          const n = v.trim() === '' ? null : Number(v.replace(',', '.'))
-          if (n === null || !Number.isNaN(n)) onCommit(n)
-        }}
-      />
-      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-ink-faint pointer-events-none">{suffix}</span>
+      <WorkoutEditor id={edit} onClose={() => setEdit(null)} count={ws.length} />
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { store } from '../lib/store'
-import type { Category, HabitData, WeekPlanData } from '../lib/types'
+import type { ActDayData, ActivityData, Category, HabitData, SessionData, WeekPlanData } from '../lib/types'
+import { weekday } from '../lib/dates'
 
 // Osnovne kategorije i navike koje se prave pri prvom pokretanju.
 // Sve se posle menja u aplikaciji.
@@ -95,4 +96,27 @@ export function ensureHabits2027() {
   const s = store.list<{ kcalGoal?: number; proteinGoal?: number }>('settings')[0]
   if (s) store.update<{ kcalGoal?: number; proteinGoal?: number }>(s.id, (d) => ({ ...d, kcalGoal: 3300, proteinGoal: 150 }))
   store.put('meta', { done: true }, 'navike-2027-1')
+}
+
+/** Jednokratno: stari zapisi teretane (aktivnost po danima) → novi model treninga (session). */
+export function ensureTrainingSessions() {
+  if (store.status !== 'sinhronizovano' && store.status !== 'lokalno') return
+  if (store.get('trening-sesije-1')) return
+  const acts = store.list<ActivityData>('activity')
+  const gym = acts.filter((a) => a.data.usesWorkouts || /teretan|gym/i.test(a.data.name))
+  const existing = new Set(store.list<SessionData>('session').map((s) => s.data.date))
+  for (const day of store.list<ActDayData>('actday')) {
+    const date = day.data.date
+    if (existing.has(date)) continue
+    for (const a of gym) {
+      const sets = (day.data.sets?.[a.id] ?? []).filter((x) => x.kg !== null || x.reps !== null)
+      const done = day.data.done?.includes(a.id)
+      if (!done && !sets.length) continue
+      const workoutId = day.data.workouts?.[a.id] ?? a.data.dayWorkouts?.[String(weekday(date))]
+      store.put<SessionData>('session', { date, workoutId, mode: sets.length ? 'logged' : 'quick', sets: sets.length ? sets : undefined })
+      existing.add(date)
+      break
+    }
+  }
+  store.put('meta', { at: Date.now() }, 'trening-sesije-1')
 }

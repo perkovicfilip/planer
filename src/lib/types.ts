@@ -2,6 +2,7 @@
 // Novi tip podataka = novi `kind`, bez menjanja baze.
 
 export type Kind =
+  | 'session'
   | 'saving'
   | 'floating'
   | 'category'
@@ -323,4 +324,12 @@ export interface SavingData {
   goalId: string
   date: string
   amount: number
+}
+
+/** Jedan urađen trening. */
+export interface SessionData {
+  date: string
+  workoutId?: string
+  mode: 'quick' | 'logged'
+  sets?: LoggedSet[]
 }

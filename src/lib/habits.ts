@@ -1,7 +1,8 @@
 import { store } from './store'
 import { addDays, daysBetween, today, weekday } from './dates'
 import { getSettings, mealDayFor, totals } from './logic'
-import { isDone, listActivities } from './activities'
+import { listActivities } from './activities'
+import { GYM_PER_WEEK, sessionDates } from './training'
 import type { HabitData } from './types'
 
 /** Početak praćenja navika i cilj. */
@@ -105,8 +106,8 @@ function kcalStat(): HabitStat {
 /** Navike 2027: kalorije, Gym (iz Treninga) i navike sa kvotom. */
 export function habitStats(): HabitStat[] {
   const out: HabitStat[] = [kcalStat()]
-  const gym = gymActivity()
-  if (gym) out.push(quotaStat('gym', 'Gym 4x', 4, (d) => isDone(d, gym.id)))
+  const dates = sessionDates()
+  out.push(quotaStat('gym', 'Gym 4x', GYM_PER_WEEK, (d) => dates.has(d)))
   for (const h of quotaHabits()) {
     const q = h.data.perWeek!
     out.push(quotaStat(h.id, h.data.alias || h.data.name, q, (d) => h.data.doneDates.includes(d)))

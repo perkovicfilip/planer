@@ -1,6 +1,6 @@
-import { addDays, fromMin, iso, timeOf, toMin, weekday } from './dates'
+import { addDays, fromMin, iso, timeOf, toMin, today, weekday } from './dates'
 import { store, useSingleton } from './store'
-import { activitiesOn, isDone, toggleDone, workoutFor } from './activities'
+import { GYM_PER_WEEK, nextWorkout, saveSession, sessionOn, weekCount } from './training'
 import { RASPORED, RASPORED_SUBJECTS, type ClassSlot } from '../data/raspored'
 import { scheduleWeekday } from '../data/ftn'
 import { DEFAULT_WEEKPLAN } from '../data/defaults'
@@ -354,16 +354,24 @@ export function obligationsFor(date: string): Obligation[] {
     })
   }
 
-  for (const a of activitiesOn(date)) {
-    const w = workoutFor(date, a)
-    out.push({
-      key: 'ac:' + a.id + ':' + date,
-      title: w ? `${a.data.name} — ${w.data.name}` : a.data.name,
-      color: a.data.color,
-      kind: 'training',
-      done: isDone(date, a.id),
-      toggle: () => toggleDone(date, a.id),
-    })
+  {
+    // trening: urađen danas, ili predlog sledećeg dok nedeljna kvota nije ispunjena
+    const s = sessionOn(date)
+    const nw = nextWorkout()
+    if (s || (date === today() && nw && weekCount(date) < GYM_PER_WEEK)) {
+      const w = s?.data.workoutId ? store.get<WorkoutData>(s.data.workoutId) : nw
+      out.push({
+        key: 'tr:' + date,
+        title: w ? `Trening — ${w.data.name}` : 'Trening',
+        color: '#10b981',
+        kind: 'training',
+        done: !!s,
+        toggle: () => {
+          if (s) store.remove(s.id)
+          else saveSession({ date, workoutId: nw?.id, mode: 'quick' })
+        },
+      })
+    }
   }
 
   for (const h of store.list<HabitData>('habit').sort((a, b) => a.data.order - b.data.order)) {
