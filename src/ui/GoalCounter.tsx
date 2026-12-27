@@ -21,7 +21,7 @@ export function GoalCounter({ id, data, compact }: { id: string; data: GoalData;
         </b>
       </span>
       <span className="tabular text-ink-faint">
-        Rekord: <b className="text-ink-soft">{compact ? `${c.best} d` : `${c.best} dana`}</b>
+        Rekord: <b className="text-ink-soft">{!c.started ? (compact ? 'od 1.1.' : 'od 1. januara') : compact ? `${c.best} d` : `${c.best} dana`}</b>
       </span>
       <button
         title="Reset — brojač kreće od 0, rekord ostaje"

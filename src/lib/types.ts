@@ -2,6 +2,7 @@
 // Novi tip podataka = novi `kind`, bez menjanja baze.
 
 export type Kind =
+  | 'saving'
   | 'floating'
   | 'category'
   | 'event'
@@ -312,4 +313,11 @@ export interface FloatingData {
   categoryId?: string
   when?: string // otprilike kada, slobodan tekst
   order?: number
+}
+
+/** Uplata u ušteđevinu za cilj (npr. +200 € tog dana). */
+export interface SavingData {
+  goalId: string
+  date: string
+  amount: number
 }

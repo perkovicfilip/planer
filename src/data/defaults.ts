@@ -66,3 +66,14 @@ export function ensureGoalsCleanup() {
   for (const g of store.list<G>('goal')) if (g.data.title === 'MASTER' && g.data.target === 1 && g.data.deadline === '2027-10-01') store.remove(g.id)
   store.put('meta', { done: true }, 'ciljevi-cleanup-1')
 }
+
+/** Jednokratno: brojači na ciljevima kreću od 1.1.2027 (i rekord se broji od tada). */
+export function ensureCounterStart() {
+  if (store.status !== 'sinhronizovano' && store.status !== 'lokalno') return
+  if (store.get('brojac-start-1')) return
+  type G = { counter?: { label: string; start: string; best: number } }
+  for (const g of store.list<G>('goal'))
+    if (g.data.counter && g.data.counter.start < '2027-01-01')
+      store.update<G>(g.id, (d) => ({ ...d, counter: { ...d.counter!, start: '2027-01-01', best: 0 } }))
+  store.put('meta', { done: true }, 'brojac-start-1')
+}

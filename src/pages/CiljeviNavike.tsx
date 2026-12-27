@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { PassSubject } from '../ui/PassSubject'
+import { Savings } from '../ui/Savings'
 import { AddWeight } from '../ui/AddWeight'
 import { useKind, useVersion } from '../lib/store'
 import type { GoalData } from '../lib/types'
@@ -16,7 +16,8 @@ export default function CiljeviNavike() {
   useVersion()
   const date = today()
   const goals = useKind<GoalData>('goal').sort((a, b) => a.data.order - b.data.order)
-  const [passing, setPassing] = useState(false)
+  const [saving, setSaving] = useState<string | null>(null)
+  const [, setSettings] = useSettings()
   const [addingKg, setAddingKg] = useState(false)
   return (
     <div>
@@ -42,12 +43,13 @@ export default function CiljeviNavike() {
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold leading-tight truncate">{title}</span>
                   <span className="flex items-center gap-2">
-                    {g.data.type === 'espb' && (
+                    {(g.data.type === 'espb' || isMoney(g.data)) && (
                       <button
-                        title="Položio ispit"
+                        title={g.data.type === 'espb' ? '+1 ESPB' : 'Dodaj u ušteđevinu'}
                         onClick={(e) => {
                           e.stopPropagation()
-                          setPassing(true)
+                          if (g.data.type === 'espb') setSettings((d) => ({ ...d, baseEspb: (d.baseEspb ?? 0) + 1 }))
+                          else setSaving(g.id)
                         }}
                         className="w-7 h-7 rounded-full border border-line grid place-items-center text-ink-soft hover:text-ink hover:border-ink"
                       >
@@ -125,7 +127,7 @@ export default function CiljeviNavike() {
 
       <HabitsTodayRow date={date} />
       <Habits2027 />
-      <PassSubject open={passing} onClose={() => setPassing(false)} />
+      <Savings goalId={saving} onClose={() => setSaving(null)} />
       <AddWeight open={addingKg} onClose={() => setAddingKg(false)} />
     </div>
   )
@@ -203,4 +205,8 @@ function Habits2027() {
       </div>
     </Card>
   )
+}
+
+function isMoney(g: GoalData) {
+  return g.type === 'custom' && /^(eur|€|evra|rsd|din)/i.test((g.unit ?? '').trim())
 }
