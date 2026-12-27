@@ -114,3 +114,13 @@ export function habitStats(): HabitStat[] {
   }
   return out
 }
+
+/** Jedna navika po ključu ('kalorije', 'gym', ili id navike) — isti broj kao svuda. */
+export function habitStat(key: string): HabitStat | undefined {
+  return habitStats().find((s) => s.key === key)
+}
+
+/** Tab u koji vodi klik na naviku. */
+export function habitRoute(key: string): 'ishrana' | 'trening' | undefined {
+  return key === 'kalorije' ? 'ishrana' : key === 'gym' ? 'trening' : undefined
+}

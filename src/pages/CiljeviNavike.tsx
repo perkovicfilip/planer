@@ -7,7 +7,8 @@ import type { GoalData } from '../lib/types'
 import { daysBetween, today } from '../lib/dates'
 import { toggleHabit, useSettings } from '../lib/logic'
 import { fmt, goalLabel, goalProgress, isYesNo, progressColor } from '../lib/goals'
-import { TARGET_PCT, TRACK_START, caloriesOk, eatenToday, habitStats, quotaHabits } from '../lib/habits'
+import { TARGET_PCT, TRACK_START, caloriesOk, eatenToday, habitRoute, habitStats, quotaHabits } from '../lib/habits'
+import { HabitRow } from '../ui/HabitRow'
 import { go } from '../lib/router'
 import { Card, PageHeader, cx } from '../ui/kit'
 import { GoalCounter } from '../ui/GoalCounter'
@@ -193,25 +194,8 @@ function Habits2027() {
       </div>
       <div className="grid sm:grid-cols-2 gap-x-8 gap-y-3">
         {stats.map((s) => {
-          const ok = s.pct !== null && s.pct >= TARGET_PCT
-          const col = s.pct === null ? undefined : ok ? '#16a34a' : progressColor(Math.min(100, (s.pct / TARGET_PCT) * 100))
-          return (
-            <div key={s.key}>
-              <div className="flex items-baseline gap-2">
-                <span className="font-semibold flex-1 min-w-0 truncate">{s.name}</span>
-                <span className="text-xs text-ink-faint tabular">{s.started ? `${s.done}/${s.planned}` : ''}</span>
-                <span className={cx('tabular font-semibold w-20 text-right whitespace-nowrap', ok && 'text-emerald-600')} style={ok ? undefined : { color: col }}>
-                  {!s.started ? 'od 1.1.' : s.pct === null ? '—' : `${ok ? '✓ ' : ''}${s.pct}%`}
-                </span>
-              </div>
-              <div className="h-1.5 rounded-full bg-paper-sunk overflow-hidden mt-1">
-                <div className="h-full rounded-full" style={{ width: `${s.pct ?? 0}%`, background: col ?? 'transparent' }} />
-              </div>
-              <div className="text-xs text-ink-faint tabular mt-0.5">
-                godišnje {s.year.done} od {s.year.planned} (min. {s.year.min})
-              </div>
-            </div>
-          )
+          const r = habitRoute(s.key)
+          return <HabitRow key={s.key} s={s} onClick={r ? () => go(r) : undefined} />
         })}
       </div>
     </Card>

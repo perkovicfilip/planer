@@ -18,6 +18,8 @@ import {
   useWeekPlan,
 } from '../lib/logic'
 import { go } from '../lib/router'
+import { habitStat } from '../lib/habits'
+import { HabitRow } from '../ui/HabitRow'
 import { Button, Card, CheckCircle, Empty, Field, IconButton, LineChart, Modal, PageHeader, Progress, SectionTitle, Segmented, cx } from '../ui/kit'
 import { WeightChart } from '../ui/WeightChart'
 import { bulkStartWeight } from '../lib/goals'
@@ -46,6 +48,17 @@ export default function Ishrana({ param }: { param?: string }) {
       {tab === 'lista' && <FoodLibrary />}
       {tab === 'kilaza' && <Weight />}
     </div>
+  )
+}
+
+function KcalHabit() {
+  useVersion()
+  const s = habitStat('kalorije')
+  if (!s) return null
+  return (
+    <Card className="px-4 py-3 mt-3">
+      <HabitRow s={s} />
+    </Card>
   )
 }
 
@@ -222,6 +235,7 @@ function Plan({ date }: { date: string }) {
       )}
       </div>
 
+      <KcalHabit />
       <DayStrip selected={date} />
       <HistoryModal open={history} onClose={() => setHistory(false)} />
 

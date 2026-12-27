@@ -4,7 +4,8 @@ import { store, useKind, useVersion } from '../lib/store'
 import type { ExerciseData, Item, LoggedSet, SessionData, WorkoutData } from '../lib/types'
 import { fmtLong, fmtShort, today } from '../lib/dates'
 import { GYM_PER_WEEK, chooseToday, lastLogged, nextWorkout, progressFor, saveSession, sessionOn, sessions, upperReps, weekCount } from '../lib/training'
-import { habitStats, TARGET_PCT } from '../lib/habits'
+import { habitStat } from '../lib/habits'
+import { HabitRow } from '../ui/HabitRow'
 import { Button, Card, Empty, Field, IconButton, LineChart, Modal, PageHeader, cx } from '../ui/kit'
 
 // ======================================================================
@@ -23,7 +24,7 @@ export default function Trening() {
   const [editing, setEditing] = useState(false)
   const [logging, setLogging] = useState<string | null>(null) // workoutId
   const [detail, setDetail] = useState<Item<SessionData> | null>(null)
-  const gym = habitStats().find((s) => s.key === 'gym')
+  const gym = habitStat('gym')
   const week = weekCount(date)
 
   // nastavi započet trening posle osvežavanja
@@ -109,23 +110,7 @@ export default function Trening() {
           <div className={cx('text-3xl font-bold tabular', week >= GYM_PER_WEEK && 'text-emerald-600')}>
             {week}/{GYM_PER_WEEK}
           </div>
-          <div className="text-xs uppercase tracking-wide text-ink-faint font-semibold mt-3">2027</div>
-          {gym && gym.started ? (
-            <div className="tabular">
-              <span className={cx('text-xl font-bold', gym.pct !== null && gym.pct >= TARGET_PCT && 'text-emerald-600')}>
-                {gym.pct === null ? '—' : `${gym.pct}%`}
-              </span>
-              <span className="text-sm text-ink-faint">
-                {' '}
-                ({gym.done}/{gym.planned}) · cilj ≥{TARGET_PCT}%
-              </span>
-              <div className="text-xs text-ink-faint">
-                godišnje {gym.year.done} od {gym.year.planned} (min. {gym.year.min})
-              </div>
-            </div>
-          ) : (
-            <div className="text-sm text-ink-faint">računa se od 1.1.2027</div>
-          )}
+          <div className="mt-3">{gym && <HabitRow s={gym} />}</div>
         </Card>
       </div>
 
