@@ -6,7 +6,7 @@ import { useKind, useVersion } from '../lib/store'
 import type { GoalData } from '../lib/types'
 import { daysBetween, today } from '../lib/dates'
 import { habitDone, toggleHabit, useSettings } from '../lib/logic'
-import { fmt, goalLabel, goalProgress, isYesNo, nextMilestone, progressColor } from '../lib/goals'
+import { fmt, goalLabel, goalProgress, isYesNo, progressColor } from '../lib/goals'
 import { TARGET_PCT, TRACK_START, caloriesOk, eatenToday, habitStats, habitsDue } from '../lib/habits'
 import { go } from '../lib/router'
 import { Card, PageHeader, cx } from '../ui/kit'
@@ -37,7 +37,6 @@ export default function CiljeviNavike() {
             const yn = isYesNo(g.data)
             const left = deadline ? daysBetween(date, deadline) : null
             const col = progressColor(p.pct)
-            const ms = g.data.type === 'kg' || g.data.unit === 'kg' ? nextMilestone(g.data, p.current) : null
             return (
               <div key={g.id} role="button" title="Ciljevi" onClick={() => go('podesavanja')} className="min-w-0 rounded-xl border border-line bg-paper-raised px-4 py-3 cursor-pointer hover:border-ink-faint">
                 <div className="flex items-start justify-between gap-2">
@@ -73,12 +72,6 @@ export default function CiljeviNavike() {
                         {' '}
                         / {fmt(g.data.target)} {p.unit}
                       </span>
-                      {ms && (
-                        <span className="text-xs text-ink-soft">
-                          {' '}
-                          · sledeće {fmt(ms.value)} do {Number(ms.date.slice(8, 10))}.{Number(ms.date.slice(5, 7))}.
-                        </span>
-                      )}
                     </>
                   )}
                 </div>
