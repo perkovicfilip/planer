@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { PassSubject } from '../ui/PassSubject'
+import { AddWeight } from '../ui/AddWeight'
 import { useKind, useVersion } from '../lib/store'
 import type { GoalData } from '../lib/types'
 import { daysBetween, today } from '../lib/dates'
@@ -16,6 +17,7 @@ export default function CiljeviNavike() {
   const date = today()
   const goals = useKind<GoalData>('goal').sort((a, b) => a.data.order - b.data.order)
   const [passing, setPassing] = useState(false)
+  const [addingKg, setAddingKg] = useState(false)
   return (
     <div>
       <PageHeader
@@ -81,6 +83,28 @@ export default function CiljeviNavike() {
                 <div className="h-2.5 rounded-full bg-paper-sunk overflow-hidden mt-2">
                   <div className="h-full rounded-full" style={{ width: `${Math.max(p.pct, 2)}%`, background: col }} />
                 </div>
+                {(g.data.type === 'kg' || g.data.unit === 'kg') && (
+                  <div className="flex gap-1.5 mt-2">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setAddingKg(true)
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-line text-xs font-semibold hover:border-ink inline-flex items-center gap-1"
+                    >
+                      <Plus size={13} /> Dodaj kg
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        go('kilaza')
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-line text-xs text-ink-soft hover:border-ink hover:text-ink"
+                    >
+                      Kilaža →
+                    </button>
+                  </div>
+                )}
                 {deadline && (
                   <div className="text-xs text-ink-faint tabular mt-1.5 truncate">
                     do {deadline.slice(8, 10)}.{deadline.slice(5, 7)}.{deadline.slice(0, 4)}. ·{' '}
@@ -102,6 +126,7 @@ export default function CiljeviNavike() {
       <HabitsTodayRow date={date} />
       <Habits2027 />
       <PassSubject open={passing} onClose={() => setPassing(false)} />
+      <AddWeight open={addingKg} onClose={() => setAddingKg(false)} />
     </div>
   )
 }

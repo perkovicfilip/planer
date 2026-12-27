@@ -85,7 +85,7 @@ export default function Ciljevi({ embedded = false }: { embedded?: boolean }) {
                 </div>
               )}
               {g.data.type === 'kg' && (
-                <a href="#/ishrana/kilaza" className="text-xs text-accent mt-3 inline-block">
+                <a href="#/kilaza" className="text-xs text-accent mt-3 inline-block">
                   Upiši novu kilažu →
                 </a>
               )}

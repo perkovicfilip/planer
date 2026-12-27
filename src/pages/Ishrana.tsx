@@ -25,7 +25,7 @@ import { bulkStartWeight } from '../lib/goals'
 type Tab = 'plan' | 'lista' | 'kilaza'
 
 export default function Ishrana({ param }: { param?: string }) {
-  const tab: Tab = param === 'lista' || param === 'kilaza' ? param : 'plan'
+  const tab: Tab = param === 'lista' ? param : param === 'kilaza' ? 'kilaza' : 'plan'
   const date = param && /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : today()
   return (
     <div className="md:flex md:flex-col md:flex-1 md:min-h-0">
@@ -38,7 +38,6 @@ export default function Ishrana({ param }: { param?: string }) {
             options={[
               { value: 'plan', label: 'Plan' },
               { value: 'lista', label: 'Obroci' },
-              { value: 'kilaza', label: 'Kilaža' },
             ]}
           />
         }
@@ -630,7 +629,7 @@ function FoodLibrary() {
 
 // ---------------- Kilaža ----------------
 
-function Weight() {
+export function Weight() {
   const weights = useKind<WeightData>('weight').sort((a, b) => a.data.date.localeCompare(b.data.date))
   const goals = useKind<GoalData>('goal')
   const [settings] = useSettings()
