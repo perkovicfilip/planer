@@ -2,6 +2,7 @@
 // Novi tip podataka = novi `kind`, bez menjanja baze.
 
 export type Kind =
+  | 'mealtemplate'
   | 'session'
   | 'saving'
   | 'floating'
@@ -332,4 +333,10 @@ export interface SessionData {
   workoutId?: string
   mode: 'quick' | 'logged'
   sets?: LoggedSet[]
+}
+
+/** Šablon dana ishrane (npr. „Standardni dan“). */
+export interface MealTemplateData {
+  name: string
+  meals: { foodId?: string; name: string; kcal: number; protein: number; time?: string }[]
 }

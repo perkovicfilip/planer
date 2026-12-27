@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, History, Plus, Star, Trash2, ArrowUp, ArrowDown, Pencil, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, History, Plus, Star, Trash2, Pencil, Search, GripVertical } from 'lucide-react'
 import { store, uid, useKind, useVersion } from '../lib/store'
-import type { FoodData, GoalData, Meal, MealDayData, MealSlot, WeightData } from '../lib/types'
+import type { FoodData, GoalData, Meal, MealDayData, MealSlot, MealTemplateData, WeightData } from '../lib/types'
 import { addDays, fmtLong, fmtShort, relDay, timeOf, today, fromMin } from '../lib/dates'
 import {
   ensureMealDay,
   expectedTimes,
   fmtTime,
-  learnedGap,
   mealDayFor,
   mealRemindAt,
   planFor,
@@ -18,9 +17,8 @@ import {
   useWeekPlan,
 } from '../lib/logic'
 import { go } from '../lib/router'
-import { habitStat } from '../lib/habits'
-import { HabitRow } from '../ui/HabitRow'
-import { Button, Card, CheckCircle, Empty, Field, IconButton, LineChart, Modal, PageHeader, Progress, SectionTitle, Segmented, cx } from '../ui/kit'
+import { TARGET_PCT, habitStat } from '../lib/habits'
+import { Button, Card, CheckCircle, Empty, Field, IconButton, Modal, PageHeader, SectionTitle, Segmented, cx } from '../ui/kit'
 import { WeightChart } from '../ui/WeightChart'
 import { bulkStartWeight } from '../lib/goals'
 
@@ -51,13 +49,72 @@ export default function Ishrana({ param }: { param?: string }) {
   )
 }
 
-function KcalHabit() {
+function KcalYear() {
   useVersion()
   const s = habitStat('kalorije')
   if (!s) return null
+  const ok = s.pct !== null && s.pct >= TARGET_PCT
   return (
-    <Card className="px-4 py-3 mt-3">
-      <HabitRow s={s} />
+    <div className="mt-4 pt-3 border-t border-line flex flex-wrap items-baseline gap-x-2 text-sm">
+      <span className="text-ink-soft">2027: kalorije ispunjene</span>
+      {!s.started ? (
+        <span className="text-ink-faint">računa se od 1.1.</span>
+      ) : (
+        <>
+          <span className={cx('font-semibold tabular', ok ? 'text-emerald-600' : 'text-rose-600')}>
+            {ok && '✓ '}
+            {s.pct ?? 0}% dana
+          </span>
+          <span className="text-ink-faint tabular">
+            ({s.done}/{s.planned}) · cilj ≥{TARGET_PCT}%
+          </span>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Traka sa dva sloja: puna = pojedeno, šrafirano = isplanirano a nepojedeno. */
+function GoalBar({ label, unit, eaten, planned, goal }: { label: string; unit: string; eaten: number; planned: number; goal: number }) {
+  const max = Math.max(goal, planned, 1)
+  const color = goalColor(eaten / Math.max(goal, 1))
+  const eatenW = (Math.min(eaten, max) / max) * 100
+  const planW = (Math.max(0, Math.min(planned, max) - Math.min(eaten, max)) / max) * 100
+  const missing = goal - planned
+  return (
+    <Card className="p-3">
+      <div className="flex justify-between items-baseline">
+        <span className="text-sm">{label}</span>
+        <span className="text-lg font-semibold tabular">
+          {eaten} <span className="text-sm text-ink-faint font-normal">/ {goal}{unit}</span>
+        </span>
+      </div>
+      <div className="relative h-3 rounded-full bg-paper-sunk overflow-hidden mt-2">
+        <div className="absolute inset-y-0 left-0 rounded-l-full" style={{ width: `${eatenW}%`, background: color }} />
+        <div
+          className="absolute inset-y-0"
+          style={{
+            left: `${eatenW}%`,
+            width: `${planW}%`,
+            background: `repeating-linear-gradient(135deg, color-mix(in srgb, ${color} 55%, transparent) 0 5px, color-mix(in srgb, ${color} 18%, transparent) 5px 10px)`,
+          }}
+        />
+        {goal < max && <div className="absolute inset-y-0 w-0.5 bg-ink/60" style={{ left: `${(goal / max) * 100}%` }} />}
+      </div>
+      <div className="text-xs mt-1.5 tabular">
+        {missing <= goal * 0.05 ? (
+          <span className="text-emerald-600 font-medium">
+            plan {planned}
+            {unit} — pogađa cilj ✓
+          </span>
+        ) : (
+          <span className="text-ink-faint">
+            plan {planned}
+            {unit} (fali {missing}
+            {unit})
+          </span>
+        )}
+      </div>
     </Card>
   )
 }
@@ -74,23 +131,46 @@ function Plan({ date }: { date: string }) {
   const planned = totals(meals, false)
   const exp = expectedTimes(date, meals, settings, plan)
   const day = planFor(date, plan)
-  const gap = learnedGap(settings)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Meal | null>(null)
   const [history, setHistory] = useState(false)
+  const [drag, setDrag] = useState<number | null>(null)
+  const [over, setOver] = useState<number | null>(null)
+  const templates = useKind<MealTemplateData>('mealtemplate').sort((a, b) => a.data.name.localeCompare(b.data.name, 'sr'))
 
   const updateMeals = (fn: (m: Meal[]) => Meal[]) => {
     const id = ensureMealDay(date)
     store.update<MealDayData>(id, (d) => ({ ...d, meals: fn(d.meals) }))
   }
-  const move = (i: number, dir: number) =>
+  const moveTo = (from: number, to: number) =>
     updateMeals((m) => {
       const a = [...m]
-      const j = i + dir
-      if (j < 0 || j >= a.length) return a
-      ;[a[i], a[j]] = [a[j], a[i]]
+      const [x] = a.splice(from, 1)
+      a.splice(to, 0, x)
       return a
     })
+  const loadMeals = (src: { foodId?: string; name: string; kcal: number; protein: number; time?: string }[]) => {
+    if (!src.length) return
+    if (meals.length && !confirm('Zameniti postojeće obroke za ovaj dan?')) return
+    updateMeals(() => src.map((m) => ({ id: uid(), foodId: m.foodId, name: m.name, kcal: m.kcal, protein: m.protein, slot: null, time: m.time })))
+  }
+  const yesterday = mealDayFor(addDays(date, -1))?.data.meals ?? []
+  const onTemplate = (v: string) => {
+    if (v === '__save') {
+      const name = prompt('Ime šablona (npr. „Standardni dan“):')?.trim()
+      if (!name || !meals.length) return
+      const data: MealTemplateData = { name, meals: meals.map((m) => ({ foodId: m.foodId, name: m.name, kcal: m.kcal, protein: m.protein, time: m.time })) }
+      const ex = templates.find((t) => t.data.name.toLowerCase() === name.toLowerCase())
+      if (ex) store.update<MealTemplateData>(ex.id, () => data)
+      else store.put<MealTemplateData>('mealtemplate', data)
+    } else if (v.startsWith('del:')) {
+      const t = store.get<MealTemplateData>(v.slice(4))
+      if (t && confirm(`Obrisati šablon „${t.data.name}“?`)) store.remove(t.id)
+    } else if (v) {
+      const t = store.get<MealTemplateData>(v)
+      if (t) loadMeals(t.data.meals)
+    }
+  }
 
   const missingKcal = settings.kcalGoal - planned.kcal
   const missingProt = settings.proteinGoal - planned.protein
@@ -98,147 +178,147 @@ function Plan({ date }: { date: string }) {
   return (
     <div className="md:flex md:flex-col md:flex-1 md:min-h-0">
       <div className="md:flex-1 md:min-h-0 md:overflow-y-auto">
-      <div className="flex items-center gap-1 mb-4">
-        <IconButton title="Prethodni dan" onClick={() => go('ishrana', addDays(date, -1))}>
-          <ChevronLeft size={18} />
-        </IconButton>
-        <div className="text-center min-w-[120px]">
-          <div className="font-semibold">{relDay(date)}</div>
-          <div className="text-xs text-ink-faint">{fmtLong(date)}</div>
+        <div className="flex flex-wrap items-center gap-1 mb-4">
+          <IconButton title="Prethodni dan" onClick={() => go('ishrana', addDays(date, -1))}>
+            <ChevronLeft size={18} />
+          </IconButton>
+          <div className="text-center min-w-[120px]">
+            <div className="font-semibold">{relDay(date)}</div>
+            <div className="text-xs text-ink-faint">{fmtLong(date)}</div>
+          </div>
+          <IconButton title="Sledeći dan" onClick={() => go('ishrana', addDays(date, 1))}>
+            <ChevronRight size={18} />
+          </IconButton>
+          {date !== today() && (
+            <Button variant="ghost" onClick={() => go('ishrana')}>
+              Danas
+            </Button>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            <Button onClick={() => loadMeals(yesterday)} disabled={!yesterday.length} title="Kopiraj jučerašnji plan (ništa pojedeno)">
+              <Copy size={15} /> Juče
+            </Button>
+            <select className="text-sm py-1.5" value="" onChange={(e) => onTemplate(e.target.value)}>
+              <option value="">Šablon ▾</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.data.name}
+                </option>
+              ))}
+              <option value="__save" disabled={!meals.length}>
+                + Sačuvaj kao šablon…
+              </option>
+              {templates.length > 0 && (
+                <optgroup label="Obriši šablon">
+                  {templates.map((t) => (
+                    <option key={t.id} value={'del:' + t.id}>
+                      ✕ {t.data.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <IconButton title="Istorija ishrane" onClick={() => setHistory(true)}>
+              <History size={17} />
+            </IconButton>
+          </div>
         </div>
-        <IconButton title="Sledeći dan" onClick={() => go('ishrana', addDays(date, 1))}>
-          <ChevronRight size={18} />
-        </IconButton>
-        {date !== today() && (
-          <Button variant="ghost" onClick={() => go('ishrana')}>
-            Danas
-          </Button>
-        )}
-        <Button className="ml-auto" onClick={() => setHistory(true)}>
-          <History size={15} /> Istorija ishrane
-        </Button>
-      </div>
 
-      <div className="grid md:grid-cols-2 gap-3 mb-5">
-        <Card className="p-3">
-          <div className="flex justify-between items-baseline">
-            <span className="text-sm">Kalorije</span>
-            <span className="text-lg font-semibold tabular">
-              {eaten.kcal} <span className="text-sm text-ink-faint font-normal">/ {settings.kcalGoal}</span>
-            </span>
-          </div>
-          <div className="mt-2">
-            <Progress value={eaten.kcal} max={settings.kcalGoal} color={goalColor(eaten.kcal / settings.kcalGoal)} height={10} />
-          </div>
-          <div className="text-xs text-ink-faint mt-1.5">Planirano {planned.kcal} kcal</div>
-        </Card>
-        <Card className="p-3">
-          <div className="flex justify-between items-baseline">
-            <span className="text-sm">Proteini</span>
-            <span className="text-lg font-semibold tabular">
-              {eaten.protein} <span className="text-sm text-ink-faint font-normal">/ {settings.proteinGoal} g</span>
-            </span>
-          </div>
-          <div className="mt-2">
-            <Progress value={eaten.protein} max={settings.proteinGoal} color={goalColor(eaten.protein / settings.proteinGoal)} height={10} />
-          </div>
-          <div className="text-xs text-ink-faint mt-1.5">Planirano {planned.protein} g</div>
-        </Card>
-      </div>
+        <div className="grid md:grid-cols-2 gap-3 mb-4">
+          <GoalBar label="Kalorije" unit="" eaten={eaten.kcal} planned={planned.kcal} goal={settings.kcalGoal} />
+          <GoalBar label="Proteini" unit=" g" eaten={eaten.protein} planned={planned.protein} goal={settings.proteinGoal} />
+        </div>
 
-      <SectionTitle>Obroci</SectionTitle>
-      {meals.length === 0 ? (
-        <Card className="mb-3">
-          <Empty>Nema obroka za ovaj dan.</Empty>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 mb-3">
-          {meals.map((m, i) => {
-            const remind = mealRemindAt(exp[i], m, settings)
-            const eatenNow = !!m.eatenAt
-            return (
-              <div
-                key={m.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => (eatenNow ? setMealEaten(date, m.id, null) : markMealEaten(date, m.id))}
-                onKeyDown={(e) => e.key === 'Enter' && (eatenNow ? setMealEaten(date, m.id, null) : markMealEaten(date, m.id))}
-                className={cx(
-                  'meal-card group relative rounded-xl border-2 px-4 py-3 cursor-pointer transition select-none',
-                  eatenNow ? 'meal-done' : 'meal-todo',
-                )}
-                title={eatenNow ? 'Klikni da poništiš' : 'Klikni kad pojedeš'}
-              >
-                <div className="flex items-start gap-2">
-                  <span className="shrink-0 w-6 h-6 rounded-full grid place-items-center text-xs font-bold bg-black/10 dark:bg-white/10 mt-0.5">{i + 1}</span>
+        <SectionTitle>Obroci</SectionTitle>
+        {meals.length === 0 ? (
+          <Card className="mb-3">
+            <Empty>Nema obroka. Dodaj, kopiraj „Juče“ ili učitaj šablon.</Empty>
+          </Card>
+        ) : (
+          <div className="space-y-1.5 mb-3 max-w-3xl">
+            {meals.map((m, i) => {
+              const remind = mealRemindAt(exp[i], m, settings)
+              const done = !!m.eatenAt
+              const toggle = () => (done ? setMealEaten(date, m.id, null) : markMealEaten(date, m.id))
+              return (
+                <div
+                  key={m.id}
+                  draggable
+                  onDragStart={() => setDrag(i)}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setOver(i)
+                  }}
+                  onDragEnd={() => {
+                    setDrag(null)
+                    setOver(null)
+                  }}
+                  onDrop={() => {
+                    if (drag !== null && drag !== i) moveTo(drag, i)
+                    setDrag(null)
+                    setOver(null)
+                  }}
+                  onClick={toggle}
+                  className={cx(
+                    'group flex items-center gap-3 rounded-xl border-2 px-3 py-2 cursor-pointer select-none transition',
+                    done ? 'meal-done' : 'meal-todo',
+                    drag === i && 'opacity-40',
+                    over === i && drag !== null && drag !== i && 'ring-2 ring-accent',
+                  )}
+                >
+                  <GripVertical size={15} className="hidden md:block shrink-0 text-ink-faint opacity-0 group-hover:opacity-100 cursor-grab" />
+                  <CheckCircle done={done} color={done ? '#16a34a' : '#e11d48'} onClick={toggle} size={28} />
                   <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-base leading-snug truncate">{m.name}</div>
-                    <div className="text-sm tabular mt-0.5 opacity-80">
-                      {m.kcal} kcal · {m.protein} g
+                    <div className="font-medium truncate">
+                      {i + 1}. {m.name}
                     </div>
-                    <div className="text-xs mt-1 opacity-70">
-                      {eatenNow
-                        ? `✓ Pojedeno u ${timeOf(m.eatenAt!)}`
-                        : m.time
-                          ? `Planirano u ${m.time}${remind !== null ? ` · podsetnik ${fromMin(remind)}` : ''}`
-                          : 'Nije pojedeno'}
+                    <div className="text-xs text-ink-faint">
+                      <span className="sm:hidden tabular">
+                        {m.kcal} kcal · {m.protein} g{done || m.time ? ' · ' : ''}
+                      </span>
+                      {done ? `pojedeno u ${timeOf(m.eatenAt!)}` : m.time ? `u ${m.time}${remind !== null ? ` · podsetnik ${fromMin(remind)}` : ''}` : ''}
                     </div>
                   </div>
-                  <div className="flex flex-col items-center gap-0.5">
-                    <button
-                      aria-label="Izmeni obrok"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setEditing(m)
-                      }}
-                      className="w-7 h-7 grid place-items-center rounded-md opacity-60 hover:opacity-100 hover:bg-black/5"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <div className="flex opacity-0 group-hover:opacity-100 transition">
-                      <button
-                        aria-label="Pomeri ranije"
-                        disabled={i === 0}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          move(i, -1)
-                        }}
-                        className="w-6 h-6 grid place-items-center rounded hover:bg-black/5 disabled:opacity-20"
-                      >
-                        <ChevronLeft size={15} />
-                      </button>
-                      <button
-                        aria-label="Pomeri kasnije"
-                        disabled={i === meals.length - 1}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          move(i, 1)
-                        }}
-                        className="w-6 h-6 grid place-items-center rounded hover:bg-black/5 disabled:opacity-20"
-                      >
-                        <ChevronRight size={15} />
-                      </button>
-                    </div>
-                  </div>
+                  <span className="hidden sm:inline text-sm tabular text-ink-soft whitespace-nowrap">
+                    {m.kcal} kcal · {m.protein} g
+                  </span>
+                  <button
+                    aria-label="Izmeni"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setEditing(m)
+                    }}
+                    className="w-7 h-7 grid place-items-center rounded-md text-ink-faint hover:text-ink hover:bg-black/5"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  <button
+                    aria-label="Obriši"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      updateMeals((all) => all.filter((x) => x.id !== m.id))
+                    }}
+                    className="w-7 h-7 grid place-items-center rounded-md text-ink-faint hover:text-rose-600 hover:bg-black/5"
+                  >
+                    <Trash2 size={13} />
+                  </button>
                 </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-      <Button variant="primary" onClick={() => setAdding(true)}>
-        <Plus size={16} /> Dodaj obrok
-      </Button>
+              )
+            })}
+          </div>
+        )}
+        <Button variant="primary" onClick={() => setAdding(true)}>
+          <Plus size={16} /> Dodaj obrok
+        </Button>
 
-      {meals.length > 0 && (missingKcal > 0 || missingProt > 0) && (
-        <Suggestions kcal={missingKcal} protein={missingProt} planned={meals} onAdd={(f) => addFood(date, f, meals, day.activity !== 'odmor')} />
-      )}
+        {(missingKcal > settings.kcalGoal * 0.05 || missingProt > settings.proteinGoal * 0.05) && (
+          <Suggestions kcal={missingKcal} protein={missingProt} planned={meals} onAdd={(f) => addFood(date, f, meals, day.activity !== 'odmor')} />
+        )}
+
+        <KcalYear />
       </div>
 
-      <KcalHabit />
-      <DayStrip selected={date} />
       <HistoryModal open={history} onClose={() => setHistory(false)} />
-
       <AddMeal open={adding} planned={meals} onClose={() => setAdding(false)} onAdd={(f) => addFood(date, f, meals, day.activity !== 'odmor')} />
       <MealEditor
         meal={editing}
@@ -260,40 +340,80 @@ function addFood(date: string, f: { id?: string; data: FoodData }, existing: Mea
   store.update<MealDayData>(id, (d) => ({ ...d, meals: [...d.meals, meal] }))
 }
 
+/** 1–3 obroka iz biblioteke koji zajedno najbolje popune ono što fali (omiljeni imaju prednost). */
 function Suggestions({ kcal, protein, planned, onAdd }: { kcal: number; protein: number; planned: Meal[]; onAdd: (f: { id: string; data: FoodData }) => void }) {
   const foods = useKind<FoodData>('food')
-  const picks = useMemo(() => {
-    return [...foods]
-      .filter((f) => f.data.kcal > 0)
-      .map((f) => {
-        // koliko dobro pokriva ono što fali (više proteina je bitnije kad fali proteina)
-        const kScore = kcal > 0 ? Math.min(f.data.kcal, kcal) / Math.max(kcal, 1) : 0
-        const pScore = protein > 0 ? Math.min(f.data.protein, protein) / Math.max(protein, 1) : 0
-        const over = Math.max(0, f.data.kcal - kcal - 300) / 1000
-        // već u planu za taj dan: jaka kazna za svako ponavljanje
-        const times = planned.filter((m) => m.foodId === f.id || m.name.trim().toLowerCase() === f.data.name.trim().toLowerCase()).length
-        return { f, times, score: kScore + pScore * 1.3 - over + (f.data.favorite ? 0.1 : 0) - times * 0.8 }
-      })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 5)
-  }, [foods, kcal, protein, planned])
+  const [settings] = useSettings()
+  const pick = useMemo(() => {
+    const K = Math.max(kcal, 0)
+    const P = Math.max(protein, 0)
+    const gk = Math.max(settings.kcalGoal, 1)
+    const gp = Math.max(settings.proteinGoal, 1)
+    const inPlan = (f: { id: string; data: FoodData }) =>
+      planned.some((m) => m.foodId === f.id || m.name.trim().toLowerCase() === f.data.name.trim().toLowerCase())
+    const err = (list: { id: string; data: FoodData }[]) => {
+      const k = list.reduce((s, f) => s + f.data.kcal, 0)
+      const p = list.reduce((s, f) => s + f.data.protein, 0)
+      const ek = (k < K ? (K - k) / gk : ((k - K) / gk) * 1.5) * 1
+      const ep = p < P ? ((P - p) / gp) * 1.2 : ((p - P) / gp) * 0.2
+      const fav = list.filter((f) => f.data.favorite).length * 0.04
+      const rep = list.filter(inPlan).length * 0.15
+      return ek + ep - fav + rep + list.length * 0.01
+    }
+    const cand = foods
+      .filter((f) => f.data.kcal > 0 && f.data.kcal <= K + 400)
+      .sort((a, b) => err([a]) - err([b]))
+      .slice(0, 25)
+    let best: { id: string; data: FoodData }[] = []
+    let bestE = Infinity
+    const n = cand.length
+    for (let i = 0; i < n; i++) {
+      const e1 = err([cand[i]])
+      if (e1 < bestE) [best, bestE] = [[cand[i]], e1]
+      for (let j = i + 1; j < n; j++) {
+        const e2 = err([cand[i], cand[j]])
+        if (e2 < bestE) [best, bestE] = [[cand[i], cand[j]], e2]
+        for (let k = j + 1; k < n; k++) {
+          const e3 = err([cand[i], cand[j], cand[k]])
+          if (e3 < bestE) [best, bestE] = [[cand[i], cand[j], cand[k]], e3]
+        }
+      }
+    }
+    return best
+  }, [foods, kcal, protein, planned, settings.kcalGoal, settings.proteinGoal])
+  const sumK = pick.reduce((s, f) => s + f.data.kcal, 0)
+  const sumP = pick.reduce((s, f) => s + f.data.protein, 0)
   return (
-    <div className="mt-4">
+    <div className="mt-5 max-w-3xl">
       <SectionTitle>
-        Fali ti još {[kcal > 0 && `${kcal} kcal`, protein > 0 && `${protein} g proteina`].filter(Boolean).join(' i ')}
+        Fali još {[kcal > 0 && `${kcal} kcal`, protein > 0 && `${protein} g proteina`].filter(Boolean).join(' i ')} — predlog
       </SectionTitle>
-      {picks.length === 0 ? (
-        <div className="text-sm text-ink-faint">Dodaj obroke u listu da bih mogao da predložim.</div>
+      {pick.length === 0 ? (
+        <div className="text-sm text-ink-faint">Dodaj obroke u biblioteku (tab Obroci) da bih mogao da predložim.</div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {picks.map(({ f }) => (
+        <div className="flex flex-wrap items-stretch gap-2">
+          {pick.map((f) => (
             <button key={f.id} onClick={() => onAdd(f)} className="text-sm px-3 py-2 rounded-xl border border-line bg-paper-raised hover:bg-paper-sunk text-left">
-              <div className="font-medium">+ {f.data.name}</div>
+              <div className="font-medium">
+                + {f.data.name}
+                {f.data.favorite && <Star size={11} className="inline ml-1 -mt-0.5 fill-amber-400 text-amber-400" />}
+              </div>
               <div className="text-xs text-ink-faint tabular">
                 {f.data.kcal} kcal · {f.data.protein} g
               </div>
             </button>
           ))}
+          {pick.length > 1 && (
+            <button
+              onClick={() => pick.forEach((f) => onAdd(f))}
+              className="text-sm px-3 py-2 rounded-xl border border-accent/50 text-accent hover:bg-accent/10 text-left"
+            >
+              <div className="font-medium">Dodaj sve</div>
+              <div className="text-xs tabular opacity-80">
+                {sumK} kcal · {sumP} g
+              </div>
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -486,49 +606,6 @@ function MealEditor({
             }}
           />
         </Field>
-      )}
-    </Modal>
-  )
-}
-
-function CopyDay({ open, onClose, target }: { open: boolean; onClose: () => void; target: string }) {
-  const [src, setSrc] = useState(addDays(target, -1))
-  const srcDay = mealDayFor(src)
-  const doCopy = (mode: 'replace' | 'append') => {
-    if (!srcDay) return
-    const fresh = srcDay.data.meals.map((m) => ({ ...m, id: uid(), eatenAt: undefined }))
-    const id = ensureMealDay(target)
-    store.update<MealDayData>(id, (d) => ({ ...d, meals: mode === 'replace' ? fresh : [...d.meals, ...fresh] }))
-    onClose()
-  }
-  return (
-    <Modal open={open} onClose={onClose} title={`Kopiraj obroke u: ${relDay(target)}`}>
-      <Field label="Sa dana">
-        <input type="date" className="w-full" value={src} onChange={(e) => setSrc(e.target.value)} />
-      </Field>
-      <div className="flex gap-2 mb-3">
-        {[-1, -7].map((n) => (
-          <Button key={n} onClick={() => setSrc(addDays(target, n))}>
-            {n === -1 ? 'Dan pre' : 'Pre nedelju dana'}
-          </Button>
-        ))}
-      </div>
-      {srcDay && srcDay.data.meals.length ? (
-        <>
-          <ul className="text-sm text-ink-soft mb-4 space-y-0.5">
-            {srcDay.data.meals.map((m) => (
-              <li key={m.id}>• {m.name}</li>
-            ))}
-          </ul>
-          <div className="flex gap-2">
-            <Button variant="primary" onClick={() => doCopy('replace')}>
-              Zameni
-            </Button>
-            <Button onClick={() => doCopy('append')}>Dodaj na postojeće</Button>
-          </div>
-        </>
-      ) : (
-        <Empty>Taj dan nema obroka.</Empty>
       )}
     </Modal>
   )
@@ -744,79 +821,6 @@ export function goalColor(ratio: number): string {
 }
 
 // ---------------- Traka dana (cilj ispunjen ili ne) ----------------
-
-function dayStatus(date: string, kcalGoal: number, proteinGoal: number) {
-  const md = mealDayFor(date)
-  const t = totals(md?.data.meals ?? [])
-  const ok = t.kcal >= kcalGoal && t.protein >= proteinGoal
-  return { t, ok, has: !!md && md.data.meals.length > 0 }
-}
-
-function DayStrip({ selected }: { selected: string }) {
-  useVersion()
-  const [settings] = useSettings()
-  const DAYS = 60
-  const end = today()
-  const start = addDays(end, -(DAYS - 1))
-  const firstData = store
-    .list<MealDayData>('mealday')
-    .filter((m) => m.data.meals.length > 0)
-    .map((m) => m.data.date)
-    .sort()[0]
-  const trackFrom = [firstData, settings.bulkStart].filter(Boolean).sort()[0] ?? end
-  const days = Array.from({ length: DAYS }, (_, i) => addDays(start, i))
-  let streakN = 0
-  for (let i = days.length - 1; i >= 0; i--) {
-    const d = days[i]
-    const st = dayStatus(d, settings.kcalGoal, settings.proteinGoal)
-    if (d === end && !st.ok) continue // današnji dan još traje
-    if (st.ok) streakN++
-    else break
-  }
-  const tracked = days.filter((d) => d >= trackFrom && d < end)
-  const okCount = tracked.filter((d) => dayStatus(d, settings.kcalGoal, settings.proteinGoal).ok).length
-  return (
-    <div className="mt-3 pt-3 border-t border-line">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5 text-sm">
-        <span className="font-semibold">Poslednjih {DAYS} dana</span>
-        <span className="text-ink-soft">
-          Cilj ispunjen <b className="text-emerald-600">{okCount}</b> od {tracked.length} dana · niz <b>{streakN}</b>
-        </span>
-      </div>
-      <div className="flex h-8 rounded-lg overflow-hidden border border-line">
-        {days.map((d) => {
-          const st = dayStatus(d, settings.kcalGoal, settings.proteinGoal)
-          const before = d < trackFrom
-          const isToday = d === end
-          const bg = before ? 'rgb(var(--paper-sunk))' : st.ok ? '#16a34a' : isToday ? 'rgb(var(--paper-sunk))' : '#e11d48'
-          return (
-            <button
-              key={d}
-              onClick={() => go('ishrana', d)}
-              title={`${fmtShort(d)}: ${st.t.kcal} kcal · ${st.t.protein} g${st.ok ? ' ✓' : ''}`}
-              className={cx('flex-1 border-r border-black/10 last:border-r-0 hover:opacity-80 transition', d === selected && 'ring-2 ring-inset ring-ink')}
-              style={{ background: bg }}
-            />
-          )
-        })}
-      </div>
-      <div className="flex justify-between text-xs text-ink-faint mt-1">
-        <span>{fmtShort(start)}</span>
-        <span className="flex gap-3">
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#16a34a]" /> ispunjeno
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#e11d48]" /> nije
-          </span>
-        </span>
-        <span>danas</span>
-      </div>
-    </div>
-  )
-}
-
-// ---------------- Istorija ishrane ----------------
 
 function HistoryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const days = useKind<MealDayData>('mealday')
